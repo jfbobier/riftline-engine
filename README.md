@@ -1,6 +1,37 @@
-# Riftline Engine · Windows x64
+# Riftline Engine
 
-See [the engine guide](engine/README.md) and [dependency notices](THIRD-PARTY.md).
-The [OpenXR harness](engine/harness/README.md) comes ready to run. From this directory use PowerShell to run `.\engine\harness\Verify.ps1`. It writes checks and stereo images under `xr-capture`. Rebuild with `build.cmd xr-harness`.
+A C++20 engine for Windows x64 games with native OpenXR, a desktop renderer and automated headset simulation. [Black Tide](https://github.com/jfbobier/riftline-black-tide) is the first game built on Riftline.
 
-For the library alone run `build.cmd engine-check` for the standalone engine test, using Visual Studio Build Tools, a Windows SDK and the C++ CMake tools. The Khronos loader is included for clients that call OpenXR. The game is distributed separately.
+[Engine architecture](engine/README.md) · [OpenXR test harness](engine/harness/README.md) · [MIT license](LICENSE) · [Dependencies](THIRD-PARTY.md)
+
+## Test without a headset
+
+Extract the full repository, open PowerShell in the root and run
+
+```powershell
+.\engine\harness\Verify.ps1
+```
+
+The prebuilt Windows x64 probe renders to both eyes, moves the simulated head and checks the tracked controller and trigger. The runner exercises Direct3D 11 and the experimental Direct3D 12 path with Khronos validation. Each run writes stereo captures, logs and a JSON report to `xr-capture`. It leaves the system OpenXR runtime unchanged.
+
+The [harness directory](engine/harness/) includes the simulator source, binaries and controller scenarios. It runs offline on a Direct3D-capable Windows PC. The game, a headset and Python are optional.
+
+## Build from source
+
+Use Visual Studio C++ Build Tools, a Windows SDK, CMake and Ninja. The build uses vendored source dependencies.
+
+```powershell
+.\build.cmd engine-check
+.\build.cmd xr-harness
+```
+
+The first command builds the standalone engine and runs its simulation checks. The second rebuilds the probe and simulator. The [engine guide](engine/README.md) covers integration, frame ownership and the two worker threads used for character decisions and animation.
+
+## Engine features
+
+- Native OpenXR swapchains, predicted poses, controller input and haptics
+- Direct3D 11 rendering and optional Direct3D 12 presentation through D3D11On12
+- Jolt rigid bodies and constraints, Recast and Detour navigation, and RVO2 crowd avoidance
+- ozz-animation sampling and blending, leg placement, irradiance volumes and directional audio filters
+
+For a working example of level generation, inspection and scripted playtesting, see [Black Tide’s command-line authoring tools](https://github.com/jfbobier/riftline-black-tide/tree/main/games/black-tide).
