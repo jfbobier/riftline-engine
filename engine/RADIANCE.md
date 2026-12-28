@@ -1,6 +1,6 @@
 # Radiance rendering in Riftline
 
-The renderer uses Shader Model 5.0, including the D3D11On12 presentation path. All seven effects run without ray tracing, mesh shaders or a vendor SDK. The [Black Tide renderer](https://github.com/jfbobier/riftline-black-tide/blob/main/games/black-tide/src/render.hpp) shows the order of operations.
+The renderer uses Shader Model 5.0, on Direct3D 11, [native Direct3D 12](PERFORMANCE.md) and the D3D11On12 compatibility path. All seven effects run without ray tracing, mesh shaders or a vendor SDK. The [Black Tide renderer](https://github.com/jfbobier/riftline-black-tide/blob/main/games/black-tide/src/render.hpp) shows the order of operations.
 
 ## Frame sequence
 

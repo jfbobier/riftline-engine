@@ -59,7 +59,12 @@ struct ShaderCache {
              <<HIWORD(driver.LowPart)<<'.'<<LOWORD(driver.LowPart)<<" "<<backend<<std::endl;
     }
     void configure(const fs::path& dir,const string& identity,bool dx12){
-        backend=dx12?"11on12":"11";platform=identity+"/"+backend;
+#ifdef RIFT_NATIVE12
+        backend=dx12?"12":"11";
+#else
+        backend=dx12?"11on12":"11";
+#endif
+        platform=identity+"/"+backend;
         expanded.clear();hits=compiled=saved=0;milliseconds=0;
         std::error_code ec;
         fs::create_directories(dir,ec);

@@ -9,6 +9,8 @@
 #include "focus_test.hpp"
 #include "weather.hpp"
 #include "mesh.hpp"
+#include "packet_gpu.hpp"
+#include "timing.hpp"
 // Simulate a driver update with a different identity while keeping the
 // executable and shader constant. No GPU or installed driver is changed.
 int cacheTest(){
@@ -37,6 +39,26 @@ int cacheTest(){
 int main(){
     if(int status=cacheTest())return status;
     if(int status=checkFocus())return status;
+    rift::FrameBudget budget;budget.enabled=true;
+    for(int i=0;i<400;i++)budget.sample(19);
+    if(budget.scaled(1600)!=1000)return 91;
+    for(int i=0;i<1200;i++)budget.sample(4);
+    if(budget.scaled(1600)!=1600)return 92;
+    if(rift::peripheralRate(0,0)!=0||rift::peripheralRate(.95f,.95f)!=5)return 93;
+    rift::StaticShadow shadow;V centre{0,0,.1f};
+    if(!shadow.update(1,Y,centre,5))return 94;
+    centre.x=.1f;if(shadow.update(1,Y,centre,5)||centre.x!=0||!shadow.update(2,Y,centre,5))return 95;
+    Mesh test;test.recordLod=true;test.box({},{1,1,1},M(0xffffff));test.tube(X,Y,.5f,M(0),12);
+    auto count=test.v.size();rift::Packets packets;packets.build(test);
+    if(packets.leaves.size()!=2||packets.leaves[1].farCount>=packets.leaves[1].count||
+       packets.leaves[1].mid<count||packets.parents.size()!=1)return 96;
+    rift::Jobs::Group group;int value=0;
+    rift::jobs().fork(group,[&]{value=3;});group.join();if(value!=3)return 97;
+    rift::jobs().fork(group,[]{throw std::runtime_error("job failed");});
+    rift::jobs().fork(group,[&]{rift::jobs().run(8,[&](size_t){++value;});});
+    try{group.join();return 98;}catch(const std::runtime_error&){}
+    if(value!=11||!group.pending.empty())return 99;
+    std::cout<<"PASS dynamic resolution, shading rates, static shadow cache, meshlet LOD and fork/join\n";
     using namespace rift::radiance;
     Lighting rig;rig.fit({},X,Y,2048,false);
     auto first=rig.cascades[0].xyz;

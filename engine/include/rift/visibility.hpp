@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "gpu.hpp"
 #include "core.hpp"
 #include <openxr/openxr.h>
 namespace rift {
@@ -33,24 +34,24 @@ struct HiddenArea {
 // Draw at near depth before geometry. The caller sets a depth-writing LESS_EQUAL
 // state and no culling. The vertex shader projects view tangents using this eye's FOV.
 struct HiddenPass {
-    ComPtr<ID3D11InputLayout> layout;
-    ComPtr<ID3D11VertexShader> shader;
+    ComPtr<gpu::InputLayout> layout;
+    ComPtr<gpu::VertexShader> shader;
     struct Mesh {
         uint64_t version=0;UINT count=0;
-        ComPtr<ID3D11Buffer> vertices,indices;
+        ComPtr<gpu::Buffer> vertices,indices;
     } meshes[2];
     int active=-1;
-    void init(ID3D11Device* d,ID3DBlob* code){
+    void init(gpu::Device* d,ID3DBlob* code){
         HR(d->CreateVertexShader(code->GetBufferPointer(),code->GetBufferSize(),nullptr,&shader));
         D3D11_INPUT_ELEMENT_DESC desc={"POSITION",0,DXGI_FORMAT_R32G32_FLOAT,0,0,D3D11_INPUT_PER_VERTEX_DATA,0};
         HR(d->CreateInputLayout(&desc,1,code->GetBufferPointer(),code->GetBufferSize(),&layout));
     }
-    void select(ID3D11Device*d,int eye,const HiddenArea& input){
+    void select(gpu::Device*d,int eye,const HiddenArea& input){
         active=-1;
         if(eye<0||eye>1||input.indices.empty())return;
         Mesh& m=meshes[eye];
         if(input.version!=m.version){
-            auto fill=[&](auto& data,UINT bind,ComPtr<ID3D11Buffer>& out){
+            auto fill=[&](auto& data,UINT bind,ComPtr<gpu::Buffer>& out){
                 D3D11_BUFFER_DESC b{};b.ByteWidth=UINT(data.size()*sizeof(data[0]));
                 b.BindFlags=bind;b.Usage=D3D11_USAGE_IMMUTABLE;
                 D3D11_SUBRESOURCE_DATA values{data.data()};
@@ -62,7 +63,7 @@ struct HiddenPass {
         }
         active=eye;
     }
-    void draw(ID3D11DeviceContext*c){
+    void draw(gpu::DeviceContext*c){
         if(active<0)return;
         Mesh& m=meshes[active];
         UINT stride=sizeof(XrVector2f),offset=0;

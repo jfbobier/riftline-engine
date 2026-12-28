@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "gpu.hpp"
 #include "focus.hpp"
 #include "radiance.hpp"
 namespace rift {
 template<class T,UINT Count> struct GpuList {
-    ComPtr<ID3D11Buffer> buffer;
-    ComPtr<ID3D11ShaderResourceView> view;
-    void init(ID3D11Device* d){
+    ComPtr<gpu::Buffer> buffer;
+    ComPtr<gpu::ShaderResourceView> view;
+    void init(gpu::Device* d){
         D3D11_BUFFER_DESC b{};
         b.ByteWidth=sizeof(T)*Count;b.StructureByteStride=sizeof(T);
         b.BindFlags=D3D11_BIND_SHADER_RESOURCE;b.MiscFlags=D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
@@ -16,7 +17,7 @@ template<class T,UINT Count> struct GpuList {
         s.ViewDimension=D3D11_SRV_DIMENSION_BUFFER;s.Buffer.NumElements=Count;
         HR(d->CreateShaderResourceView(buffer.Get(),&s,&view));
     }
-    void bind(ID3D11DeviceContext* ctx,const vector<T>& v,UINT slot){
+    void bind(gpu::DeviceContext* ctx,const vector<T>& v,UINT slot){
         if(v.size()>Count)throw std::out_of_range("Lighting buffer capacity");
         if(!v.empty()){
             D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -31,8 +32,8 @@ struct ClusterPass {
     GpuList<LightGrid::Cell,LightGrid::N> cells;
     GpuList<LocalLight,LightGrid::limit> sources;
     GpuList<Impact,Impacts::capacity> decals;
-    void init(ID3D11Device*d){cells.init(d);sources.init(d);decals.init(d);}
-    void bind(ID3D11DeviceContext* c,const Impacts& hits){
+    void init(gpu::Device*d){cells.init(d);sources.init(d);decals.init(d);}
+    void bind(gpu::DeviceContext* c,const Impacts& hits){
         grid.project(hits);
         cells.bind(c,grid.cells,16);sources.bind(c,grid.lights,17);decals.bind(c,hits.marks,18);
     }
@@ -48,11 +49,11 @@ struct ProbeBank {
     UINT size=0,face=0;
     radiance::SpecularFilter filter;
     bool useGGX=false;
-    ComPtr<ID3D11Texture2D> cube;
-    ComPtr<ID3D11ShaderResourceView> array,one[count];
-    ComPtr<ID3D11RenderTargetView> target[count*6];
-    ComPtr<ID3D11DepthStencilView> depth;
-    void init(ID3D11Device*d,UINT side,const fs::path& filterShader={},ShaderCache* cache=nullptr){
+    ComPtr<gpu::Texture2D> cube;
+    ComPtr<gpu::ShaderResourceView> array,one[count];
+    ComPtr<gpu::RenderTargetView> target[count*6];
+    ComPtr<gpu::DepthStencilView> depth;
+    void init(gpu::Device*d,UINT side,const fs::path& filterShader={},ShaderCache* cache=nullptr){
         if(!filterShader.empty()){
             ShaderCache direct;
             filter.init(d,side,filterShader,cache?*cache:direct);useGGX=true;
@@ -81,7 +82,7 @@ struct ProbeBank {
         }
         t.ArraySize=t.MipLevels=1;t.Format=DXGI_FORMAT_D32_FLOAT;
         t.BindFlags=D3D11_BIND_DEPTH_STENCIL;t.MiscFlags=0;
-        ComPtr<ID3D11Texture2D> z;HR(d->CreateTexture2D(&t,nullptr,&z));
+        ComPtr<gpu::Texture2D> z;HR(d->CreateTexture2D(&t,nullptr,&z));
         HR(d->CreateDepthStencilView(z.Get(),nullptr,&depth));
     }
     static Frame camera(V p,UINT i){
@@ -91,8 +92,8 @@ struct ProbeBank {
         return {p,cross(up,forward[i]),up,-forward[i]};
     }
     void reset(){face=0;for(auto& b:boxes)b.ready=0;}
-    template<class Draw> void bake(ID3D11DeviceContext*c,UINT budget,Draw draw){
-        ID3D11ShaderResourceView* none=nullptr;
+    template<class Draw> void bake(gpu::DeviceContext*c,UINT budget,Draw draw){
+        gpu::ShaderResourceView* none=nullptr;
         c->PSSetShaderResources(15,1,&none);
         bool instant=budget>=count*6;
         for(auto& box:boxes)if(box.ready>0)box.ready=min(1.f,box.ready+.09f);

@@ -11,6 +11,11 @@ struct M {
 struct Vertex {V p,n,c;float mat,power,u,v;uint32_t tangent;};
 struct Mesh {
     vector<Vertex> v;
+    // Recording is opt-in. Dynamic geometry and one-off captures stay compact.
+    struct TubeLod { UINT first,count,medium,midCount,farBase,farCount;float error; };
+    bool recordLod=false;
+    vector<TubeLod> tubes;
+    vector<Vertex> coarse;
     Frame f;
     void tri(V a,V b,V c,V n,M m){
         // Keep the same texels on a moving object. Store the face tangent and
@@ -56,6 +61,7 @@ struct Mesh {
         }
     }
     void tube(V a,V b,float radius,M m,int sides=10,float endRadius=-1){
+        const UINT base=UINT(v.size());
         V start=f.pt(a),end=f.pt(b);
         Frame axis=facing(start,end-start);
         auto dir=[&](int i){float t=2*pi*i/sides;return axis.x*cosf(t)+axis.y*sinf(t);};
@@ -67,6 +73,16 @@ struct Mesh {
             quad(p,q,r,s,norm(cross(q-p,s-p)),m);
             tri(start,q,p,-axis.z,m);tri(end,s,r,axis.z,m);
             u=w;
+        }
+        if(recordLod&&sides>=8&&sides<=32){
+            Mesh alt;alt.f=f;
+            int mid=max(6,sides*2/3);
+            alt.tube(a,b,radius,m,mid,endRadius);
+            auto offset=UINT(coarse.size()),mcount=UINT(alt.v.size());
+            alt.tube(a,b,radius,m,4,endRadius);
+            tubes.push_back({base,UINT(v.size()-base),offset,mcount,offset+mcount,
+                UINT(alt.v.size()-mcount),max(radius,endRadius)});
+            coarse.insert(coarse.end(),alt.v.begin(),alt.v.end());
         }
     }
     void beam(V a,V b,float w,float h,M m){

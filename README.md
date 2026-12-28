@@ -4,6 +4,14 @@ A C++20 engine for Windows x64 games with native OpenXR, a desktop renderer and 
 
 **[Watch Black Tide gameplay on YouTube](https://youtu.be/u6DBoWiZygs)** · [Engine architecture](engine/README.md) · [OpenXR test harness](engine/harness/README.md) · [MIT license](LICENSE) · [Dependencies](THIRD-PARTY.md)
 
+## Frame scheduling and native Direct3D 12
+
+**[Download Riftline Engine with the OpenXR harness](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.6.0/Riftline-Engine-Performance.zip)** · [Black Tide Performance v0.6.0](https://github.com/jfbobier/riftline-black-tide/releases/tag/v0.6.0) · [GPU timings](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.6.0/Black-Tide-Performance.csv)
+
+The source tree now includes a native D3D12 renderer with three frame slots, indirect draws, asynchronous weather simulation and optional Tier 2 variable-rate shading. The D3D11 path shares the job scheduler, meshlet culling, shadow cache, GPU timing, adaptive resolution and late OpenXR pose updates. Black Tide builds both paths by default.
+
+The [performance guide](engine/PERFORMANCE.md) describes the queue dependencies, graphics integration, fallback paths and repeatable OpenXR timings.
+
 ## Radiance rendering
 
 [Download the standalone Radiance engine archive](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.5.0/Riftline-Engine-Radiance.zip) · [Black Tide v0.5.0](https://github.com/jfbobier/riftline-black-tide/releases/tag/v0.5.0)
@@ -39,12 +47,12 @@ Use Visual Studio C++ Build Tools, a Windows SDK, CMake and Ninja. The build use
 .\build.cmd xr-harness
 ```
 
-The first command builds the standalone engine and runs its simulation checks. The second rebuilds the probe and simulator. The [engine guide](engine/README.md) covers integration, frame ownership and the two worker threads used for character decisions and animation.
+The first command builds the standalone engine and runs its simulation checks. The second rebuilds the probe and simulator. The [engine guide](engine/README.md) covers integration, frame ownership and the worker pool used for physics, character decisions and animation.
 
 ## Engine features
 
 - Native OpenXR swapchains, predicted poses, controller input, haptics and optional per-eye visibility masks
-- Direct3D 11 rendering and optional Direct3D 12 presentation through D3D11On12
+- Direct3D 11, native Direct3D 12 and a D3D11On12 compatibility path
 - Jolt rigid bodies and constraints, Recast and Detour navigation, and RVO2 crowd avoidance
 - ozz-animation sampling and blending, leg placement, arm IK, gaze limits and directional audio filters
 - [Clustered lighting, reflection probes, roughness filtering, colored bounce light and impact decals](engine/GODOT.md)

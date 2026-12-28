@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "gpu.hpp"
 #include "focus.hpp"
 namespace rift {
 // Two scales in metres. RGB + blocker density at 40 cm, incident
@@ -8,13 +9,13 @@ struct Irradiance {
     static constexpr int W=52,H=32,D=224,N=W*H*D;
     static constexpr float cell=.4f;
     static constexpr V corner={-10.4f,-.8f,-78.4f};
-    ComPtr<ID3D11Texture3D> data;
-    ComPtr<ID3D11ShaderResourceView> view;
+    ComPtr<gpu::Texture3D> data;
+    ComPtr<gpu::ShaderResourceView> view;
     struct Sample {V rgb;float density;};
     struct Volume {vector<Sample> voxels,probes;vector<LocalLight> lamps;};
-    ComPtr<ID3D11Texture3D> sky;
-    ComPtr<ID3D11ShaderResourceView> visibility;
-    void setup(ID3D11Device*d){
+    ComPtr<gpu::Texture3D> sky;
+    ComPtr<gpu::ShaderResourceView> visibility;
+    void setup(gpu::Device*d){
         D3D11_TEXTURE3D_DESC info{};
         info.Width=W;info.Height=H;info.Depth=D;info.MipLevels=1;
         info.Format=DXGI_FORMAT_R32G32B32A32_FLOAT;info.BindFlags=D3D11_BIND_SHADER_RESOURCE;
@@ -116,7 +117,7 @@ struct Irradiance {
         }
         return {std::move(src),std::move(p),std::move(lamps)};
     }
-    void upload(ID3D11DeviceContext*ctx,const Volume& volume){
+    void upload(gpu::DeviceContext*ctx,const Volume& volume){
         ctx->UpdateSubresource(data.Get(),0,nullptr,volume.voxels.data(),W*sizeof(Sample),W*H*sizeof(Sample));
         ctx->UpdateSubresource(sky.Get(),0,nullptr,volume.probes.data(),W/2*sizeof(Sample),W*H/4*sizeof(Sample));
     }

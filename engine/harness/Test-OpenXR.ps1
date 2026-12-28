@@ -13,11 +13,19 @@ param(
     [switch] $ExerciseActions,
     [switch] $DX12,
     [switch] $DualPass,
+    [switch] $Profile,
+    [switch] $Adaptive,
+    [switch] $NoCulling,
+    [switch] $NoVRS,
+    [switch] $Bridge,
+    [switch] $Serial,
+    [ValidateRange(32,600)] [int] $Frames = 32,
     [switch] $Low,
     [ValidateSet('underpass','skybridge')] [string] $Deck,
     [string] $ValidationLayerDirectory = (Join-Path $PSScriptRoot "validation")
 )
 $ErrorActionPreference = 'Stop'
+if ($Bridge -and !$DX12) {throw "Specify -DX12 with -Bridge"}
 $exe = (Resolve-Path -LiteralPath $Executable).Path
 $probe = [IO.Path]::GetFileName($exe) -eq "xr-probe.exe"
 if ($probe -and ($ExerciseActions -or $ExpectStickMotion -or $Deck -or $StairTest)) {throw "Use a game client for gameplay scenarios"}
@@ -35,6 +43,14 @@ $start.UseShellExecute = $false
 $start.WorkingDirectory = $run
 $start.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
 $start.Arguments = "--xr-test --native --stop=$Stop"
+if ($probe -and ($Frames -ne 32 -or $Profile -or $Adaptive)) {throw "Profiling requires a game client"}
+if ($Profile) {$start.Arguments += " --profile"}
+if ($Adaptive) {$start.Arguments += " --adaptive"}
+if ($NoCulling) {$start.Arguments += " --no-culling"}
+if ($NoVRS) {$start.Arguments += " --no-vrs"}
+if ($Bridge) {$start.Arguments += " --bridge"}
+if ($Serial) {$start.Arguments += " --serial"}
+if ($Frames -ne 32) {$start.Arguments += " --frames=$Frames"}
 if ($DX12) {$start.Arguments += " --dx12"}
 if ($DualPass) {$start.Arguments += " --dual-pass"}
 if ($Low) {$start.Arguments += " --low"}
@@ -88,15 +104,15 @@ while (!$process.HasExited -and (Get-Date) -lt $limit) {
     }
     Start-Sleep -Milliseconds 10
 }
-if (!$process.WaitForExit(45000)) { throw "Timeout. Check $log" }
+if (!$process.WaitForExit((45000 + $Frames * 250))) { throw "Timeout. Check $log" }
 if ($process.ExitCode -ne 0) { throw "Process exit $($process.ExitCode). Check $log" }
 $lines = Get-Content -LiteralPath $log
 $lines | Select-String 'Runtime|Render resolution|Frame 3 |Frame 23 |GPU render|Submitted|Exit'
-if (!($lines -match 'Submitted 32 stereo frames, tracked 1, fired 1')) {throw "Input test failed. See $log"}
+if (!($lines -match "Submitted $Frames stereo frames, tracked 1, fired 1")) {throw "Input test failed. See $log"}
 if ($Deck) {
     $target = if ($Deck -eq 'underpass') { 0 } else { 3.82 }
     $samples = $lines | Where-Object { $_ -match '^Frame [0-9]+ ' }
-    if ($samples.Count -ne 32) {throw "Missing frame logs. See $log"}
+    if ($samples.Count -ne $Frames) {throw "Missing frame logs. See $log"}
     foreach ($frame in $samples) {
         if (!($frame -match 'offset [-0-9.]+,(-[0-9.]+) elevation ([-0-9.]+)') -or
             [math]::Abs([double]$Matches[1]+34.6) -gt .01 -or
@@ -135,6 +151,13 @@ if ($ValidationLayerDirectory) {
     }
 }
 if ($DX12 -and !($lines -match 'D3D12 direct queue')) {throw "D3D12 path unavailable. See $log"}
+$native12 = [bool]($lines -match 'D3D12 direct queue, native graphics')
+if ($DX12 -and !$Bridge -and !$probe -and (Test-Path (Join-Path (Split-Path $exe) 'Riftline12.dll')) -and !$native12) {
+    throw "Native D3D12 module failed to start. See $log"
+}
+if ($Bridge -and $native12) {throw "Bridge override ignored. See $log"}
+if ($NoVRS -and ($lines -match '^VRS image ')) {throw "VRS override ignored. See $log"}
+if ($Profile -and !(Test-Path -LiteralPath (Join-Path $run 'GpuTimes.csv'))) {throw "No GPU timings in $run"}
 if ($DualPass -and ($lines -match 'stereo instanced')) {throw "Dual-pass override ignored. See $log"}
 if ($probe -or ($lines -match 'Radiance flags')) {
     foreach ($pair in @('left03,right03','left23,right23','left03,left23')) {
@@ -151,12 +174,16 @@ if ($probe -or ($lines -match 'Radiance flags')) {
     stop=if (!$probe) {$Stop} else {$null}
     deck=$Deck
     graphics=if ($DX12) {'D3D12'} else {'D3D11'}
+    backend=if ($native12) {'D3D12'} elseif ($DX12) {'D3D11On12'} else {'D3D11'}
+    variableRate=[bool]($lines -match '^VRS image ')
     instanced=[bool]($lines -match 'stereo instanced')
     low=[bool]$Low
     validation=[bool]$ValidationLayerDirectory
     width=$Width
     height=$Height
-    stereoFrames=32
+    stereoFrames=$Frames
+    adaptive=[bool]$Adaptive
+    profile=[bool]$Profile
     captures=@('left03.bmp','right03.bmp','left23.bmp','right23.bmp')
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $run 'result.json') -Encoding ascii
 Write-Output "Passed. See $run"

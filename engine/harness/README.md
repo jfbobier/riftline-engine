@@ -26,6 +26,12 @@ Every run has its own directory inside `xr-capture` by default. Read `result.jso
 
 The runner sets `XR_RUNTIME_JSON`, `XR_API_LAYER_PATH`, `XR_ENABLE_API_LAYERS`, `SIMXR_AUTOMATION_ONLY`, `SIMXR_DATA_DIR` and `RIFT_SIM_SCENARIO` on the child process only. It never registers an OpenXR runtime or changes the headset configuration. To use your own manifest pass `-Manifest`. To use a different layer installation pass `-ValidationLayerDirectory`. These checks exercise application behavior and submission. They cannot certify headset comfort, controller alignment, stream latency or sustainable refresh rate.
 
+## Profiling a game
+
+The standalone probe uses D3D11 and D3D11On12. For native D3D12, supply a current Black Tide executable with its sibling `Riftline12.dll` and use `-DX12`. The runner records the actual backend in `result.json`. Add `-Bridge` to test D3D11On12 explicitly.
+
+Use `-Profile -Frames 136` for GPU timestamps with a fixed simulation step. Use `-Adaptive` on longer runs to exercise dynamic resolution. Run separate comparisons with `-NoVRS`, `-NoCulling`, `-Serial` or `-DualPass`. The [performance guide](../PERFORMANCE.md) gives repeatable examples. Keep simulation and validation settings consistent when comparing runs.
+
 ## Rebuilding and adapting
 
 Run `build.cmd xr-harness` from the package root using x64 MSVC, the Windows SDK and the Visual Studio C++ CMake tools with Ninja. CMake extracts [the runtime source](simulator-src.zip) in the build directory and produces the simulator and probe in `engine/harness/bin`. The loader and validation layer are the Khronos SDK binaries. [probe.cpp](probe.cpp) is a minimal native client for another engine project. The test runner expects the Riftline test command line, log and BMP conventions. For a different OpenXR application, adapt these checks to that client's output or use the simulator manifest directly in the client's process environment.

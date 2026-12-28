@@ -45,8 +45,8 @@ struct VR {
         XrSwapchain chain{};
         vector<XrSwapchainImageD3D11KHR> images;
         vector<XrSwapchainImageD3D12KHR> native;
-        vector<ComPtr<ID3D11Texture2D>> color;
-        vector<ComPtr<ID3D11RenderTargetView>> views;
+        vector<ComPtr<gpu::Texture2D>> color;
+        vector<ComPtr<gpu::RenderTargetView>> views;
     } eyes[2];
     UINT width{},height{};
     DXGI_FORMAT format{};
@@ -169,7 +169,12 @@ struct VR {
     }
     template<class Renderer> void setup(Renderer &r,float scale){
         if(r.device->GetFeatureLevel()<req.minFeatureLevel)throw std::runtime_error("Insufficient D3D feature level.");
-        XrGraphicsBindingD3D11KHR graphics{XR_TYPE_GRAPHICS_BINDING_D3D11_KHR};graphics.device=r.device.Get();
+        XrGraphicsBindingD3D11KHR graphics{XR_TYPE_GRAPHICS_BINDING_D3D11_KHR};
+#ifndef RIFT_NATIVE12
+        graphics.device=r.device.Get();
+#else
+        if(!dx12)throw std::runtime_error("Runtime requires the D3D11 backend");
+#endif
         XrGraphicsBindingD3D12KHR binding{XR_TYPE_GRAPHICS_BINDING_D3D12_KHR};
         binding.device=r.native.Get();binding.queue=r.queue.Get();
         XrSessionCreateInfo ci{XR_TYPE_SESSION_CREATE_INFO};ci.next=dx12?(const void*)&binding:(const void*)&graphics;ci.systemId=sys;
@@ -206,9 +211,11 @@ struct VR {
                 XR(xrEnumerateSwapchainImages(e.chain,count,&count,reinterpret_cast<XrSwapchainImageBaseHeader*>(e.native.data())));
                 for(uint32_t j=0;j<count;j++)r.wrap(e.native[j].texture,D3D12_RESOURCE_STATE_RENDER_TARGET,&e.color[j]);
             }else{
+#ifndef RIFT_NATIVE12
                 e.images.resize(count,{XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR});
                 XR(xrEnumerateSwapchainImages(e.chain,count,&count,reinterpret_cast<XrSwapchainImageBaseHeader*>(e.images.data())));
                 for(uint32_t j=0;j<count;j++)e.color[j]=e.images[j].texture;
+#endif
             }
             for(uint32_t j=0;j<count;j++){
                 D3D11_RENDER_TARGET_VIEW_DESC desc{};desc.Format=format;desc.ViewDimension=D3D11_RTV_DIMENSION_TEXTURE2D;
@@ -341,6 +348,29 @@ struct VR {
                 bool hold=paused||state!=XR_SESSION_STATE_FOCUSED||!p.tracked;
                 XRDraw draw=update(dt,p,hold);
                 if(!hold)vibrate(draw.pulse);
+                // Sample transforms again after the simulation and shared passes.
+                // Same predicted display time, one action sync and one gameplay update.
+                if constexpr(requires{r.latePose(p);}){
+                    if(r.lateEnabled){
+                        XrView latest[2]={{XR_TYPE_VIEW},{XR_TYPE_VIEW}};
+                        XrViewState status{XR_TYPE_VIEW_STATE};uint32_t count=0;
+                        if(XR_SUCCEEDED(xrLocateViews(session,&locate,&status,2,&count,latest))&&count==2&&
+                           (status.viewStateFlags&valid)==valid){
+                            views[0]=latest[0];views[1]=latest[1];
+                            Frame a=fromPose(views[0].pose),b=fromPose(views[1].pose);
+                            p.head=world(Frame{(a.p+b.p)*.5f,norm(a.x+b.x),norm(a.y+b.y),norm(a.z+b.z)});
+                        }
+                        auto refresh=[&](XrSpace space,Frame& pose){
+                            XrSpaceLocation loc{XR_TYPE_SPACE_LOCATION};
+                            auto bits=XR_SPACE_LOCATION_ORIENTATION_VALID_BIT|XR_SPACE_LOCATION_POSITION_VALID_BIT;
+                            if(XR_SUCCEEDED(xrLocateSpace(space,local,t,&loc))&&(loc.locationFlags&bits)==bits)
+                                pose=world(fromPose(loc.pose));
+                        };
+                        if(p.tracked)refresh(aimSpace,p.gun);
+                        if(p.offHand)refresh(leftSpace,p.left);
+                        r.latePose(p);
+                    }
+                }
                 Camera cameras[2];
                 for(int i=0;i<2;i++){
                     auto& v=views[i];auto f=v.fov;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "gpu.hpp"
 #include "shader_cache.hpp"
 #include <d3d11_3.h>
 namespace rift::radiance {
@@ -29,18 +30,18 @@ struct Lighting {
 };
 static_assert(sizeof(Lighting)==176);
 enum Feature:UINT { Area=1,GGX=2,Shadows=4,Sky=8,Particles=16,Occlusion=32,Stereo=64 };
-inline bool layered(ID3D11Device* d){
+inline bool layered(gpu::Device* d){
     D3D11_FEATURE_DATA_D3D11_OPTIONS3 opts{};
     return SUCCEEDED(d->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS3,&opts,sizeof opts))&&
         opts.VPAndRTArrayIndexFromAnyShaderFeedingRasterizer;
 }
 // Array views use the same shader layout for one eye, instanced stereo and shadows.
 struct Layers {
-    ComPtr<ID3D11Texture2D> tex;
-    ComPtr<ID3D11ShaderResourceView> srv;
-    ComPtr<ID3D11RenderTargetView> rtv;
-    ComPtr<ID3D11DepthStencilView> dsv,layer[3];
-    void init(ID3D11Device* d,UINT width,UINT height,UINT count,bool depth){
+    ComPtr<gpu::Texture2D> tex;
+    ComPtr<gpu::ShaderResourceView> srv;
+    ComPtr<gpu::RenderTargetView> rtv;
+    ComPtr<gpu::DepthStencilView> dsv,layer[3];
+    void init(gpu::Device* d,UINT width,UINT height,UINT count,bool depth){
         *this=Layers{};
         if(!count||count>3)throw std::invalid_argument("Invalid render layer count");
         D3D11_TEXTURE2D_DESC t{};t.Width=width;t.Height=height;
@@ -95,19 +96,19 @@ inline V skyRadiance(float mu,float elevation,float sunHeight){
     return radiance*8.6f;
 }
 struct Environment {
-    ComPtr<ID3D11Buffer> settings;
-    ComPtr<ID3D11ShaderResourceView> ltc[2],sky;
+    ComPtr<gpu::Buffer> settings;
+    ComPtr<gpu::ShaderResourceView> ltc[2],sky;
     float elevation=-1;
     Lighting data;
-    static void upload(ID3D11Device* d,UINT w,UINT h,const void* bytes,ID3D11ShaderResourceView** result){
+    static void upload(gpu::Device* d,UINT w,UINT h,const void* bytes,gpu::ShaderResourceView** result){
         D3D11_TEXTURE2D_DESC t{};t.Width=w;t.Height=h;t.MipLevels=t.SampleDesc.Count=t.ArraySize=1;
         t.BindFlags=D3D11_BIND_SHADER_RESOURCE;t.Format=DXGI_FORMAT_R32G32B32A32_FLOAT;
         t.Usage=D3D11_USAGE_IMMUTABLE;
         D3D11_SUBRESOURCE_DATA src{bytes,w*16,0};
-        ComPtr<ID3D11Texture2D> image;HR(d->CreateTexture2D(&t,&src,&image));
+        ComPtr<gpu::Texture2D> image;HR(d->CreateTexture2D(&t,&src,&image));
         HR(d->CreateShaderResourceView(image.Get(),nullptr,result));
     }
-    void setup(ID3D11Device*d,const fs::path& tables){
+    void setup(gpu::Device*d,const fs::path& tables){
         std::ifstream f(tables,std::ios::binary);
         vector<Vec4> texels(64*64);
         for(auto& map:ltc){
@@ -117,7 +118,7 @@ struct Environment {
         D3D11_BUFFER_DESC desc{};desc.ByteWidth=sizeof(Lighting);desc.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
         HR(d->CreateBuffer(&desc,nullptr,&settings));
     }
-    void begin(ID3D11Device*d,ID3D11DeviceContext*c,float sunHeight){
+    void begin(gpu::Device*d,gpu::DeviceContext*c,float sunHeight){
         if(fabsf(sunHeight-elevation)>.001f){
             elevation=sunHeight;
             vector<Vec4> table(128*48);
@@ -127,25 +128,25 @@ struct Environment {
             }
             upload(d,128,48,table.data(),sky.ReleaseAndGetAddressOf());
         }
-        ID3D11ShaderResourceView* maps[]={ltc[0].Get(),ltc[1].Get(),sky.Get()};
+        gpu::ShaderResourceView* maps[]={ltc[0].Get(),ltc[1].Get(),sky.Get()};
         c->PSSetShaderResources(20,3,maps);
         c->PSSetConstantBuffers(3,1,settings.GetAddressOf());
         c->VSSetConstantBuffers(3,1,settings.GetAddressOf());
         c->CSSetConstantBuffers(3,1,settings.GetAddressOf());
     }
-    void apply(ID3D11DeviceContext*c){
+    void apply(gpu::DeviceContext*c){
         c->UpdateSubresource(settings.Get(),0,nullptr,&data,0,0);
     }
 };
 
 struct SpecularFilter {
-    ComPtr<ID3D11ComputeShader> shader;
-    ComPtr<ID3D11Buffer> cb;
-    ComPtr<ID3D11Texture2D> temp;
-    ComPtr<ID3D11ShaderResourceView> source;
-    ComPtr<ID3D11SamplerState> sampler;
+    ComPtr<gpu::ComputeShader> shader;
+    ComPtr<gpu::Buffer> cb;
+    ComPtr<gpu::Texture2D> temp;
+    ComPtr<gpu::ShaderResourceView> source;
+    ComPtr<gpu::SamplerState> sampler;
     UINT levels=0,size=0;
-    void init(ID3D11Device*d,UINT width,const fs::path& path,ShaderCache& cache){
+    void init(gpu::Device*d,UINT width,const fs::path& path,ShaderCache& cache){
         size=width;levels=1;for(UINT n=width;n>1;n/=2)levels++;
         auto blob=cache.compile(path,"Prefilter","cs_5_0");
         HR(d->CreateComputeShader(blob->GetBufferPointer(),blob->GetBufferSize(),nullptr,&shader));
@@ -163,8 +164,8 @@ struct SpecularFilter {
         sm.ComparisonFunc=D3D11_COMPARISON_NEVER;sm.MaxLOD=D3D11_FLOAT32_MAX;
         sm.Filter=D3D11_FILTER_MIN_MAG_MIP_LINEAR;HR(d->CreateSamplerState(&sm,&sampler));
     }
-    void run(ID3D11DeviceContext*c,ID3D11Texture2D* atlas,UINT cube){
-        ComPtr<ID3D11Device> d;c->GetDevice(&d);
+    void run(gpu::DeviceContext*c,gpu::Texture2D* atlas,UINT cube){
+        ComPtr<gpu::Device> d;c->GetDevice(&d);
         for(UINT i=0;i<6;i++)c->CopySubresourceRegion(temp.Get(),i*levels,0,0,0,
                                     atlas,(cube*6+i)*levels,nullptr);
         c->GenerateMips(source.Get());
@@ -176,13 +177,13 @@ struct SpecularFilter {
             c->UpdateSubresource(cb.Get(),0,nullptr,&params,0,0);
             D3D11_UNORDERED_ACCESS_VIEW_DESC u{};u.Format=DXGI_FORMAT_R16G16B16A16_FLOAT;
             u.ViewDimension=D3D11_UAV_DIMENSION_TEXTURE2DARRAY;u.Texture2DArray={mip,cube*6,6};
-            ComPtr<ID3D11UnorderedAccessView> target;
+            ComPtr<gpu::UnorderedAccessView> target;
             HR(d->CreateUnorderedAccessView(atlas,&u,&target));
             c->CSSetUnorderedAccessViews(0,1,target.GetAddressOf(),nullptr);
             c->Dispatch((width+7)/8,(width+7)/8,6);
-            ID3D11UnorderedAccessView* none=nullptr;c->CSSetUnorderedAccessViews(0,1,&none,nullptr);
+            gpu::UnorderedAccessView* none=nullptr;c->CSSetUnorderedAccessViews(0,1,&none,nullptr);
         }
-        ID3D11ShaderResourceView* empty=nullptr;c->CSSetShaderResources(0,1,&empty);
+        gpu::ShaderResourceView* empty=nullptr;c->CSSetShaderResources(0,1,&empty);
         c->CSSetShader(nullptr,nullptr,0);
     }
 };
