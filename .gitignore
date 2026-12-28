@@ -1,0 +1,26 @@
+# Build products and local tooling
+/build/
+/Riftline.exe
+/.vs/
+*.obj
+*.pdb
+*.ilk
+*.user
+__pycache__/
+*.pyc
+
+# Progress, logs and diagnostic capture
+/BlackTide-*.sav
+/BlackTide-*.sav.tmp
+/Riftline.log
+/save-test-*.tmp
+/checks/
+/xr-capture/
+/*.bmp
+/Showcase.exe
+/capture.log
+/preview.rgba
+/preview.s16
+/Black-Tide.mp4
+/levels.json
+/agent-output/

@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "graphics.hpp"
+#include "input.hpp"
+#define XR_USE_GRAPHICS_API_D3D12
+#define XR_USE_PLATFORM_WIN32
+#define XR_USE_GRAPHICS_API_D3D11
+#include <openxr/openxr.h>
+#include <openxr/openxr_platform.h>
+inline void xrcheck(XrResult r,const char *op){
+    if(XR_FAILED(r))throw std::runtime_error(string(op)+" failed with OpenXR result "+std::to_string(int(r)));
+}
+#define XR(op) xrcheck((op),#op)
+constexpr XrPosef identityXR{{0,0,0,1},{0,0,0}};
+inline Frame fromPose(const XrPosef &pose){
+    V q{pose.orientation.x,pose.orientation.y,pose.orientation.z};
+    auto rotate=[&](V v){return v+cross(q,cross(q,v)+v*pose.orientation.w)*2;};
+    return {{pose.position.x,pose.position.y,pose.position.z},rotate(X),rotate(Y),rotate(Z)};
+}
+struct XRDraw { V origin;float pulse; };
+struct VR {
+    bool dx12=false;
+    XrInstance instance{};
+    XrSystemId sys{};
+    XrSession session{};
+    XrSpace local{},aimSpace{},leftSpace{};
+    XrSessionState state=XR_SESSION_STATE_UNKNOWN;
+    bool running=false,exit=false,center=true;
+    Frame anchor;
+    XrGraphicsRequirementsD3D11KHR req{XR_TYPE_GRAPHICS_REQUIREMENTS_D3D11_KHR};
+    XrActionSet actions{};
+    XrAction aim{},trigger{},shield{},walk{},turn{},pulse{},grab{},swapWeapon{},recenter{},pauseAction{};
+    XrAction leftAim{},magnet{},reflex{},pull{},boost{};
+    bool pausePressed=false,turnHeld=false;
+    XrPath hand[2]{};
+    struct Eye {
+        XrSwapchain chain{};
+        vector<XrSwapchainImageD3D11KHR> images;
+        vector<XrSwapchainImageD3D12KHR> native;
+        vector<ComPtr<ID3D11Texture2D>> color;
+        vector<ComPtr<ID3D11RenderTargetView>> views;
+    } eyes[2];
+    UINT width{},height{};
+    DXGI_FORMAT format{};
+    bool gamma=false;
+    int frames=0;
+    XrTime prev{};
+    float lastIPD=0;
+    bool sawController=false,sawTrigger=false;
+    void probe(bool prefer12=false){
+        uint32_t n=0;XR(xrEnumerateInstanceExtensionProperties(nullptr,0,&n,nullptr));
+        vector<XrExtensionProperties> ext(n,{XR_TYPE_EXTENSION_PROPERTIES});
+        XR(xrEnumerateInstanceExtensionProperties(nullptr,n,&n,ext.data()));
+        dx12=prefer12&&std::any_of(ext.begin(),ext.end(),[](auto& x){return !strcmp(x.extensionName,XR_KHR_D3D12_ENABLE_EXTENSION_NAME);});
+        if(prefer12&&!dx12)trace<<"Runtime has no XR_KHR_D3D12_enable, using D3D11"<<std::endl;
+        const char *extension=dx12?XR_KHR_D3D12_ENABLE_EXTENSION_NAME:XR_KHR_D3D11_ENABLE_EXTENSION_NAME;
+        XrInstanceCreateInfo ci{XR_TYPE_INSTANCE_CREATE_INFO};
+        ci.enabledExtensionCount=1;ci.enabledExtensionNames=&extension;
+        ci.applicationInfo.apiVersion=XR_MAKE_VERSION(1,0,0);
+        strcpy_s(ci.applicationInfo.applicationName,"Riftline");
+        strcpy_s(ci.applicationInfo.engineName,"Riftline");
+        ci.applicationInfo.applicationVersion=ci.applicationInfo.engineVersion=1;
+        XR(xrCreateInstance(&ci,&instance));
+        XrInstanceProperties props{XR_TYPE_INSTANCE_PROPERTIES};XR(xrGetInstanceProperties(instance,&props));
+        trace<<"Runtime: "<<props.runtimeName<<std::endl;
+        XrSystemGetInfo si{XR_TYPE_SYSTEM_GET_INFO};si.formFactor=XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
+        XR(xrGetSystem(instance,&si,&sys));
+        if(dx12){
+            PFN_xrGetD3D12GraphicsRequirementsKHR get=nullptr;
+            XR(xrGetInstanceProcAddr(instance,"xrGetD3D12GraphicsRequirementsKHR",reinterpret_cast<PFN_xrVoidFunction*>(&get)));
+            XrGraphicsRequirementsD3D12KHR needs{XR_TYPE_GRAPHICS_REQUIREMENTS_D3D12_KHR};
+            XR(get(instance,sys,&needs));req.adapterLuid=needs.adapterLuid;req.minFeatureLevel=needs.minFeatureLevel;
+            return;
+        }
+        PFN_xrGetD3D11GraphicsRequirementsKHR requirements=nullptr;
+        XR(xrGetInstanceProcAddr(instance,"xrGetD3D11GraphicsRequirementsKHR",reinterpret_cast<PFN_xrVoidFunction*>(&requirements)));
+        XR(requirements(instance,sys,&req));
+    }
+    XrPath path(const string &name){
+        XrPath p; XR(xrStringToPath(instance,name.c_str(),&p));return p;
+    }
+    void bindings(){
+        XrActionSetCreateInfo ai{XR_TYPE_ACTION_SET_CREATE_INFO};
+        strcpy_s(ai.actionSetName,"station");strcpy_s(ai.localizedActionSetName,"Station defense");
+        XR(xrCreateActionSet(instance,&ai,&actions));
+        hand[0]=path("/user/hand/left");hand[1]=path("/user/hand/right");
+        auto action=[&](XrAction &a,XrActionType kind,const char*name,int side){
+            XrActionCreateInfo c{XR_TYPE_ACTION_CREATE_INFO};c.actionType=kind;
+            strcpy_s(c.actionName,name);strcpy_s(c.localizedActionName,name);
+            c.countSubactionPaths=1;c.subactionPaths=&hand[side];
+            XR(xrCreateAction(actions,&c,&a));
+        };
+        action(aim,XR_ACTION_TYPE_POSE_INPUT,"aim",1);
+        action(leftAim,XR_ACTION_TYPE_POSE_INPUT,"offhand",0);
+        action(magnet,XR_ACTION_TYPE_BOOLEAN_INPUT,"recall",1);
+        action(reflex,XR_ACTION_TYPE_BOOLEAN_INPUT,"reflex",1);
+        action(pull,XR_ACTION_TYPE_BOOLEAN_INPUT,"grapple",0);
+        action(boost,XR_ACTION_TYPE_BOOLEAN_INPUT,"boost",0);
+        action(trigger,XR_ACTION_TYPE_BOOLEAN_INPUT,"fire",1);
+        action(shield,XR_ACTION_TYPE_BOOLEAN_INPUT,"shield",0);
+        action(walk,XR_ACTION_TYPE_VECTOR2F_INPUT,"strafe",0);
+        action(turn,XR_ACTION_TYPE_VECTOR2F_INPUT,"turn",1);
+        action(pulse,XR_ACTION_TYPE_VIBRATION_OUTPUT,"recoil",1);
+        action(grab,XR_ACTION_TYPE_BOOLEAN_INPUT,"recover",1);
+        action(swapWeapon,XR_ACTION_TYPE_BOOLEAN_INPUT,"holster",0);
+        action(recenter,XR_ACTION_TYPE_BOOLEAN_INPUT,"recenter",0);
+        action(pauseAction,XR_ACTION_TYPE_BOOLEAN_INPUT,"pause",1);
+        int accepted=0;
+        auto profile=[&](string profileName,string fire,string stick,string button){
+            string l="/user/hand/left",r="/user/hand/right";
+            vector<XrActionSuggestedBinding> pairs{
+                {leftAim,path(l+"/input/aim/pose")},
+                {aim,path(r+"/input/aim/pose")},{trigger,path(r+"/input/"+fire)},
+                {shield,path(l+"/input/"+fire)},{pulse,path(r+"/output/haptic")}};
+            if(!stick.empty()){
+                pairs.push_back({walk,path(l+"/input/"+stick)});
+                pairs.push_back({turn,path(r+"/input/"+stick)});
+            }
+            if(!button.empty())pairs.push_back({grab,path(r+"/input/"+button)});
+            if(profileName=="oculus/touch_controller"||profileName=="valve/index_controller"){
+                pairs.push_back({magnet,path(r+"/input/squeeze/value")});
+                pairs.push_back({pull,path(l+"/input/squeeze/value")});
+                pairs.push_back({reflex,path(r+"/input/thumbstick/click")});
+                pairs.push_back({boost,path(l+"/input/thumbstick/click")});
+            }
+            if(profileName=="oculus/touch_controller"){
+                pairs.push_back({recenter,path(l+"/input/x/click")});
+                pairs.push_back({swapWeapon,path(l+"/input/y/click")});
+                pairs.push_back({pauseAction,path(r+"/input/b/click")});
+            }
+            XrInteractionProfileSuggestedBinding b{XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
+            b.interactionProfile=path("/interaction_profiles/"+profileName);
+            b.countSuggestedBindings=uint32_t(pairs.size());b.suggestedBindings=pairs.data();
+            XrResult result=xrSuggestInteractionProfileBindings(instance,&b);
+            if(XR_SUCCEEDED(result))accepted++;
+            trace<<"Profile "<<profileName<<" result "<<int(result)<<std::endl;
+        };
+        profile("oculus/touch_controller","trigger/value","thumbstick","a/click");
+        profile("valve/index_controller","trigger/value","thumbstick","a/click");
+        profile("microsoft/motion_controller","trigger/value","thumbstick","squeeze/click");
+        profile("htc/vive_controller","trigger/click","trackpad","squeeze/click");
+        profile("khr/simple_controller","select/click","","");
+        if(!accepted)throw std::runtime_error("No OpenXR controller profiles accepted.");
+        XrSessionActionSetsAttachInfo at{XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO};
+        at.countActionSets=1;at.actionSets=&actions;
+        XR(xrAttachSessionActionSets(session,&at));
+        XrActionSpaceCreateInfo a{XR_TYPE_ACTION_SPACE_CREATE_INFO};
+        a.action=aim;a.subactionPath=hand[1];a.poseInActionSpace=identityXR;
+        XR(xrCreateActionSpace(session,&a,&aimSpace));
+        a.action=leftAim;a.subactionPath=hand[0];XR(xrCreateActionSpace(session,&a,&leftSpace));
+    }
+    template<class Renderer> void setup(Renderer &r,float scale){
+        if(r.device->GetFeatureLevel()<req.minFeatureLevel)throw std::runtime_error("Insufficient D3D feature level.");
+        XrGraphicsBindingD3D11KHR graphics{XR_TYPE_GRAPHICS_BINDING_D3D11_KHR};graphics.device=r.device.Get();
+        XrGraphicsBindingD3D12KHR binding{XR_TYPE_GRAPHICS_BINDING_D3D12_KHR};
+        binding.device=r.native.Get();binding.queue=r.queue.Get();
+        XrSessionCreateInfo ci{XR_TYPE_SESSION_CREATE_INFO};ci.next=dx12?(const void*)&binding:(const void*)&graphics;ci.systemId=sys;
+        XR(xrCreateSession(instance,&ci,&session));
+        XrReferenceSpaceCreateInfo ref{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};
+        ref.referenceSpaceType=XR_REFERENCE_SPACE_TYPE_LOCAL;ref.poseInReferenceSpace=identityXR;
+        XR(xrCreateReferenceSpace(session,&ref,&local));
+        bindings();
+        uint32_t count=0;
+        XrViewConfigurationView view[2]={{XR_TYPE_VIEW_CONFIGURATION_VIEW},{XR_TYPE_VIEW_CONFIGURATION_VIEW}};
+        XR(xrEnumerateViewConfigurationViews(instance,sys,XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,2,&count,view));
+        if(count!=2)throw std::runtime_error("A two-view OpenXR headset is required.");
+        auto dim=[&](UINT n,UINT lim){return clamp(UINT(n*scale)&~3u,64u,lim);};
+        width=dim(view[0].recommendedImageRectWidth,min(view[0].maxImageRectWidth,view[1].maxImageRectWidth));
+        height=dim(view[0].recommendedImageRectHeight,min(view[0].maxImageRectHeight,view[1].maxImageRectHeight));
+        XR(xrEnumerateSwapchainFormats(session,0,&count,nullptr));
+        vector<int64_t> list(count);XR(xrEnumerateSwapchainFormats(session,count,&count,list.data()));
+        for(auto f:{DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,DXGI_FORMAT_B8G8R8A8_UNORM_SRGB,
+                    DXGI_FORMAT_R8G8B8A8_UNORM,DXGI_FORMAT_B8G8R8A8_UNORM}){
+            if(std::find(list.begin(),list.end(),f)!=list.end()){format=f;break;}
+        }
+        if(!format)throw std::runtime_error("No supported OpenXR 8-bit colour format.");
+        gamma=format==DXGI_FORMAT_R8G8B8A8_UNORM || format==DXGI_FORMAT_B8G8R8A8_UNORM;
+        for(auto &e:eyes){
+            XrSwapchainCreateInfo info{XR_TYPE_SWAPCHAIN_CREATE_INFO};
+            info.usageFlags=XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT;
+            info.format=format;info.width=width;info.height=height;
+            info.sampleCount=info.faceCount=info.arraySize=info.mipCount=1;
+            XR(xrCreateSwapchain(session,&info,&e.chain));
+            XR(xrEnumerateSwapchainImages(e.chain,0,&count,nullptr));
+            e.color.resize(count);e.views.resize(count);
+            if(dx12){
+                e.native.resize(count,{XR_TYPE_SWAPCHAIN_IMAGE_D3D12_KHR});
+                XR(xrEnumerateSwapchainImages(e.chain,count,&count,reinterpret_cast<XrSwapchainImageBaseHeader*>(e.native.data())));
+                for(uint32_t j=0;j<count;j++)r.wrap(e.native[j].texture,D3D12_RESOURCE_STATE_RENDER_TARGET,&e.color[j]);
+            }else{
+                e.images.resize(count,{XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR});
+                XR(xrEnumerateSwapchainImages(e.chain,count,&count,reinterpret_cast<XrSwapchainImageBaseHeader*>(e.images.data())));
+                for(uint32_t j=0;j<count;j++)e.color[j]=e.images[j].texture;
+            }
+            for(uint32_t j=0;j<count;j++){
+                D3D11_RENDER_TARGET_VIEW_DESC desc{};desc.Format=format;desc.ViewDimension=D3D11_RTV_DIMENSION_TEXTURE2D;
+                HR(r.device->CreateRenderTargetView(e.color[j].Get(),&desc,&e.views[j]));
+            }
+        }
+        r.resources(width,height);
+        trace<<"Stereo format "<<int(format)<<std::endl;
+    }
+    void events(){
+        XrEventDataBuffer ev{XR_TYPE_EVENT_DATA_BUFFER};
+        for(;;){
+            XrResult poll=xrPollEvent(instance,&ev);
+            if(poll==XR_EVENT_UNAVAILABLE)break;
+            XR(poll);
+            if(ev.type==XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED){
+                state=reinterpret_cast<XrEventDataSessionStateChanged*>(&ev)->state;
+                trace<<"Session state "<<int(state)<<std::endl;
+                if(state==XR_SESSION_STATE_READY){
+                    XrSessionBeginInfo b{XR_TYPE_SESSION_BEGIN_INFO};b.primaryViewConfigurationType=XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
+                    XR(xrBeginSession(session,&b));running=true;prev=0;
+                }else if(state==XR_SESSION_STATE_STOPPING){
+                    XR(xrEndSession(session));running=false;
+                }else if(state==XR_SESSION_STATE_EXITING||state==XR_SESSION_STATE_LOSS_PENDING)exit=true;
+            }else if(ev.type==XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING)exit=true;
+            else if(ev.type==XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)center=true;
+            ev={XR_TYPE_EVENT_DATA_BUFFER};
+        }
+    }
+    Frame world(Frame a)const{
+        return {anchor.pt(a.p),anchor.dir(a.x),anchor.dir(a.y),anchor.dir(a.z)};
+    }
+    void controls(Pilot &p,XrTime t,bool paused){
+        p.tracked=false;
+        if(state!=XR_SESSION_STATE_FOCUSED)return;
+        XrActiveActionSet active{actions,XR_NULL_PATH};
+        XrActionsSyncInfo sync{XR_TYPE_ACTIONS_SYNC_INFO};sync.countActiveActionSets=1;sync.activeActionSets=&active;
+        XrResult status=xrSyncActions(session,&sync);
+        if(status==XR_SESSION_NOT_FOCUSED)return;
+        XR(status);
+        auto pressed=[&](XrAction a,int side,bool edge=false){
+            XrActionStateGetInfo get{XR_TYPE_ACTION_STATE_GET_INFO};get.action=a;get.subactionPath=hand[side];
+            XrActionStateBoolean b{XR_TYPE_ACTION_STATE_BOOLEAN};
+            XR(xrGetActionStateBoolean(session,&get,&b));return b.isActive&&b.currentState&&(!edge||b.changedSinceLastSync);
+        };
+        if(pressed(recenter,0,true))center=true;
+        if(pressed(pauseAction,1,true))pausePressed=true;
+        p.fire=pressed(trigger,1);p.guard=pressed(shield,0);p.grab=pressed(grab,1,true);p.swap=pressed(swapWeapon,0,true);
+        p.recall=pressed(magnet,1);p.reflex=pressed(reflex,1);
+        p.pull=pressed(pull,0);p.jet=pressed(boost,0);
+        XrActionStateGetInfo get{XR_TYPE_ACTION_STATE_GET_INFO};get.action=walk;get.subactionPath=hand[0];
+        XrActionStateVector2f stick{XR_TYPE_ACTION_STATE_VECTOR2F};
+        XR(xrGetActionStateVector2f(session,&get,&stick));
+        auto axis=[](float v){return std::copysign(sat((fabsf(v)-.19f)/.81f),v);};
+        if(stick.isActive){p.strafe=axis(stick.currentState.x);p.advance=axis(stick.currentState.y);}
+        get.action=turn;get.subactionPath=hand[1];
+        XrActionStateVector2f rotation{XR_TYPE_ACTION_STATE_VECTOR2F};
+        XR(xrGetActionStateVector2f(session,&get,&rotation));
+        float x=rotation.isActive?rotation.currentState.x:0.f;
+        if(fabsf(x)<.37f)turnHeld=false;
+        if(rotation.isActive&&fabsf(x)<.56f){p.smash=rotation.currentState.y>.72f;p.dash=rotation.currentState.y<-.72f;}
+        get.action=leftAim;get.subactionPath=hand[0];
+        XrActionStatePose off{XR_TYPE_ACTION_STATE_POSE};XR(xrGetActionStatePose(session,&get,&off));
+        if(off.isActive){
+            XrSpaceLocation loc{XR_TYPE_SPACE_LOCATION};XR(xrLocateSpace(leftSpace,local,t,&loc));
+            const auto valid=XR_SPACE_LOCATION_ORIENTATION_VALID_BIT|XR_SPACE_LOCATION_POSITION_VALID_BIT;
+            if((loc.locationFlags&valid)==valid){p.left=world(fromPose(loc.pose));p.offHand=true;}
+        }
+        get.action=aim;get.subactionPath=hand[1];
+        XrActionStatePose pose{XR_TYPE_ACTION_STATE_POSE};XR(xrGetActionStatePose(session,&get,&pose));
+        if(pose.isActive){
+            XrSpaceLocation loc{XR_TYPE_SPACE_LOCATION};XR(xrLocateSpace(aimSpace,local,t,&loc));
+            const auto valid=XR_SPACE_LOCATION_ORIENTATION_VALID_BIT|XR_SPACE_LOCATION_POSITION_VALID_BIT;
+            if((loc.locationFlags&valid)==valid){p.gun=world(fromPose(loc.pose));p.tracked=true;}
+        }
+        // Rotate the local reference frame around the tracked head, including
+        // both eyes and the aim pose. Require a return to neutral between taps.
+        if(!paused&&p.tracked&&!turnHeld&&fabsf(x)>.73f){
+            turnHeld=true;
+            Frame rotationFrame=Frame{}.rotateY(x>0?-pi/6:pi/6);
+            V pivot=p.head.p;
+            auto turnPose=[&](Frame f){
+                return Frame{pivot+rotationFrame.dir(f.p-pivot),rotationFrame.dir(f.x),rotationFrame.dir(f.y),rotationFrame.dir(f.z)};
+            };
+            anchor=turnPose(anchor);p.head=turnPose(p.head);p.gun=turnPose(p.gun);if(p.offHand)p.left=turnPose(p.left);
+        }
+        sawController|=p.tracked;sawTrigger|=p.tracked&&p.fire;
+    }
+    void vibrate(float amplitude){
+        if(amplitude<=0 || state!=XR_SESSION_STATE_FOCUSED)return;
+        XrHapticActionInfo info{XR_TYPE_HAPTIC_ACTION_INFO};info.action=pulse;info.subactionPath=hand[1];
+        XrHapticVibration v{XR_TYPE_HAPTIC_VIBRATION};v.amplitude=amplitude;
+        v.duration=amplitude>.5f?85000000:32000000;v.frequency=XR_FREQUENCY_UNSPECIFIED;
+        xrApplyHapticFeedback(session,&info,reinterpret_cast<XrHapticBaseHeader*>(&v));
+    }
+    template<class Renderer,class Update> void frame(Renderer &r,Update&& update,bool &paused,const fs::path &testDir){
+        XrFrameWaitInfo wi{XR_TYPE_FRAME_WAIT_INFO};XrFrameState fs{XR_TYPE_FRAME_STATE};
+        XR(xrWaitFrame(session,&wi,&fs));
+        XrFrameBeginInfo bi{XR_TYPE_FRAME_BEGIN_INFO};XR(xrBeginFrame(session,&bi));
+        XrTime t=fs.predictedDisplayTime;
+        float dt=prev?float(double(t-prev)*1.e-9):1.f/90;prev=t;
+        XrCompositionLayerProjection layer{XR_TYPE_COMPOSITION_LAYER_PROJECTION};layer.space=local;
+        XrCompositionLayerProjectionView pv[2]={{XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW},{XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}};
+        const XrCompositionLayerBaseHeader*layers[]={reinterpret_cast<XrCompositionLayerBaseHeader*>(&layer)};
+        XrFrameEndInfo end{XR_TYPE_FRAME_END_INFO};end.environmentBlendMode=XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
+        end.displayTime=t;
+        if(fs.shouldRender){
+            XrViewLocateInfo locate{XR_TYPE_VIEW_LOCATE_INFO};locate.viewConfigurationType=XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
+            locate.displayTime=t;locate.space=local;
+            XrViewState validity{XR_TYPE_VIEW_STATE};uint32_t n=0;
+            XrView views[2]={{XR_TYPE_VIEW},{XR_TYPE_VIEW}};
+            XR(xrLocateViews(session,&locate,&validity,2,&n,views));
+            const auto valid=XR_VIEW_STATE_ORIENTATION_VALID_BIT|XR_VIEW_STATE_POSITION_VALID_BIT;
+            if(n==2 && (validity.viewStateFlags&valid)==valid){
+                Frame left=fromPose(views[0].pose),right=fromPose(views[1].pose);
+                Frame head{(left.p+right.p)*.5f,norm(left.x+right.x),norm(left.y+right.y),norm(left.z+right.z)};
+                lastIPD=length(left.p-right.p);
+                if(center){
+                    anchor=Frame{}.rotateY(-atan2f(head.z.x,head.z.z));
+                    anchor.p=Y*1.67f-anchor.dir(head.p);
+                    center=false;
+                }
+                Pilot p;p.vr=true;p.head=world(head);controls(p,t,paused);
+                if(pausePressed){paused=!paused;pausePressed=false;}
+                bool hold=paused||state!=XR_SESSION_STATE_FOCUSED||!p.tracked;
+                XRDraw draw=update(dt,p,hold);
+                if(!hold)vibrate(draw.pulse);
+                for(int i=0;i<2;i++){
+                    Eye &e=eyes[i];uint32_t idx=0;
+                    XrSwapchainImageAcquireInfo ai{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
+                    XR(xrAcquireSwapchainImage(e.chain,&ai,&idx));
+                    XrSwapchainImageWaitInfo wait{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};wait.timeout=XR_INFINITE_DURATION;
+                    XR(xrWaitSwapchainImage(e.chain,&wait));
+                    auto &v=views[i];auto f=v.fov;
+                    Camera camera{world(fromPose(v.pose)),tanf(f.angleLeft),tanf(f.angleRight),tanf(f.angleDown),tanf(f.angleUp)};
+                    camera.pose.p+=draw.origin;
+                    if(dx12)r.acquire(e.color[idx].Get());
+                    r.render(camera,e.views[idx].Get(),width,height,gamma);
+                    if(!testDir.empty() && (frames==3||frames==23)){
+                        string name=i?"right":"left";
+                        r.capture(e.color[idx].Get(),testDir/(name+two(frames)+".bmp"));
+                    }
+                    if(dx12)r.release(e.color[idx].Get());
+                    XrSwapchainImageReleaseInfo rel{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+                    XR(xrReleaseSwapchainImage(e.chain,&rel));
+                    if(i==0)r.preview();
+                    pv[i].pose=v.pose;pv[i].fov=v.fov;pv[i].subImage.swapchain=e.chain;
+                    pv[i].subImage.imageRect.extent={int32_t(width),int32_t(height)};
+                }
+                r.timing.end(r.ctx.Get());
+                layer.viewCount=2;layer.views=pv;end.layerCount=1;end.layers=layers;frames++;
+            }
+        }
+        XR(xrEndFrame(session,&end));
+    }
+    ~VR(){
+        for(auto &e:eyes){e.views.clear();e.color.clear();if(e.chain)xrDestroySwapchain(e.chain);}
+        if(leftSpace)xrDestroySpace(leftSpace);
+        if(aimSpace)xrDestroySpace(aimSpace);
+        if(local)xrDestroySpace(local);
+        if(session)xrDestroySession(session);
+        if(actions)xrDestroyActionSet(actions);
+        if(instance)xrDestroyInstance(instance);
+    }
+};
