@@ -2,6 +2,10 @@
 
 Original engine code is distributed under the [MIT license](LICENSE).
 
+## Godot Engine
+
+Copyright (c) 2014-present Godot Engine contributors. Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. See the [Godot MIT notice](engine/Godot-LICENSE.txt) and [source references and adaptations](engine/GODOT.md).
+
 ## Khronos OpenXR SDK 1.1.53
 
 The unmodified Windows x64 loader DLL, import library and three interface headers are from the [official release](https://github.com/KhronosGroup/OpenXR-SDK-Source/releases/tag/release-1.1.53). Copyright 2017–2025 The Khronos Group Inc. and the contributors identified in the source. The upstream Windows package includes the [Apache 2.0 license](engine/vendor/openxr/LICENSE). The interface headers and several loader sources carry the Apache-2.0 OR MIT identifier. All upstream notices and per-file license choices remain in effect.

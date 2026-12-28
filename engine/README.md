@@ -39,3 +39,7 @@ Black Tide batches enemy decisions against a stable view of the world. Each job 
 ## Reuse
 
 The original engine source is MIT licensed. See [the dependency notices](../THIRD-PARTY.md). The three libraries in `vendor/native-src.zip` are source trees. CMake unpacks them into a build folder keyed by the archive hash. RVO2 is plain source under `vendor/rvo2`. To repack the archive, put each GitHub source ZIP in the same working directory, named `jolt.zip`, `ozz.zip` and `recast.zip`, and run `python engine/tools/pack-dependencies.py PATH` with Python 3.11 or later. The script validates the three digests before writing.
+
+## Rendering and animation helpers
+
+[Lighting, reflection probes, decals, OpenXR visibility masks and arm IK](GODOT.md) includes the Godot references and integration guide.

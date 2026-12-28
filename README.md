@@ -33,9 +33,14 @@ The first command builds the standalone engine and runs its simulation checks. T
 
 ## Engine features
 
-- Native OpenXR swapchains, predicted poses, controller input and haptics
+- Native OpenXR swapchains, predicted poses, controller input, haptics and optional per-eye visibility masks
 - Direct3D 11 rendering and optional Direct3D 12 presentation through D3D11On12
 - Jolt rigid bodies and constraints, Recast and Detour navigation, and RVO2 crowd avoidance
-- ozz-animation sampling and blending, leg placement, irradiance volumes and directional audio filters
+- ozz-animation sampling and blending, leg placement, arm IK, gaze limits and directional audio filters
+- [Clustered lighting, reflection probes, roughness filtering, colored bounce light and impact decals](engine/GODOT.md)
 
 For a working example of level generation, inspection and scripted playtesting, see [Black Tide’s command-line authoring tools](https://github.com/jfbobier/riftline-black-tide/tree/main/games/black-tide).
+
+## Godot credits
+
+Thanks to the [Godot Engine](https://godotengine.org/) contributors, Juan Linietsky and Ariel Manzur for the MIT-licensed rendering, OpenXR and animation references. See [implementation notes and upstream source links](engine/GODOT.md) and the [Godot MIT license](engine/Godot-LICENSE.txt).

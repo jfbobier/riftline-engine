@@ -7,7 +7,13 @@ namespace rift {
 inline Frame turnBetween(Frame f,V before,V after,V pivot,V anchor){
     V a=norm(before),b=norm(after);
     V axis=cross(a,b);
-    auto rotate=[&](V v){return v+cross(axis,v)+cross(axis,cross(axis,v))/max(.001f,1+dot(a,b));};
+    auto rotate=[&](V v){
+        if(dot(a,b)<-.99999f){
+            V pole=norm(cross(a,fabsf(a.y)<.9f?Y:X));
+            return pole*(2*dot(pole,v))-v;
+        }
+        return v+cross(axis,v)+cross(axis,cross(axis,v))/(1+dot(a,b));
+    };
     return {anchor+rotate(f.p-pivot),rotate(f.x),rotate(f.y),rotate(f.z)};
 }
 inline float plant(Frame& thigh,Frame& shin,Frame& boot,V hip,V knee,V ankle,V pole,float floor,float sole){

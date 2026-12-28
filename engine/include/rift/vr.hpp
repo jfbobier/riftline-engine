@@ -7,6 +7,7 @@
 #define XR_USE_GRAPHICS_API_D3D11
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
+#include "visibility.hpp"
 inline void xrcheck(XrResult r,const char *op){
     if(XR_FAILED(r))throw std::runtime_error(string(op)+" failed with OpenXR result "+std::to_string(int(r)));
 }
@@ -20,6 +21,13 @@ inline Frame fromPose(const XrPosef &pose){
 struct XRDraw { V origin;float pulse; };
 struct VR {
     bool dx12=false;
+    PFN_xrGetVisibilityMaskKHR getMask=nullptr;
+    rift::HiddenArea masks[2];
+    void refreshMask(uint32_t i){
+        if(i>=2||!getMask)return;
+        masks[i].fetch(getMask,session,i);
+        trace<<"Hidden area eye "<<i<<" triangles "<<masks[i].indices.size()/3<<std::endl;
+    }
     XrInstance instance{};
     XrSystemId sys{};
     XrSession session{};
@@ -55,12 +63,22 @@ struct VR {
         if(prefer12&&!dx12)trace<<"Runtime has no XR_KHR_D3D12_enable, using D3D11"<<std::endl;
         const char *extension=dx12?XR_KHR_D3D12_ENABLE_EXTENSION_NAME:XR_KHR_D3D11_ENABLE_EXTENSION_NAME;
         XrInstanceCreateInfo ci{XR_TYPE_INSTANCE_CREATE_INFO};
-        ci.enabledExtensionCount=1;ci.enabledExtensionNames=&extension;
+        bool visibility=std::any_of(ext.begin(),ext.end(),[](auto& x){
+            return !strcmp(x.extensionName,XR_KHR_VISIBILITY_MASK_EXTENSION_NAME);
+        });
+        const char* extensions[]={extension,XR_KHR_VISIBILITY_MASK_EXTENSION_NAME};
+        ci.enabledExtensionCount=visibility?2:1;ci.enabledExtensionNames=extensions;
         ci.applicationInfo.apiVersion=XR_MAKE_VERSION(1,0,0);
         strcpy_s(ci.applicationInfo.applicationName,"Riftline");
         strcpy_s(ci.applicationInfo.engineName,"Riftline");
         ci.applicationInfo.applicationVersion=ci.applicationInfo.engineVersion=1;
         XR(xrCreateInstance(&ci,&instance));
+        if(visibility){
+            PFN_xrVoidFunction fn=nullptr;
+            if(XR_SUCCEEDED(xrGetInstanceProcAddr(instance,"xrGetVisibilityMaskKHR",&fn)))
+                getMask=reinterpret_cast<PFN_xrGetVisibilityMaskKHR>(fn);
+        }
+        trace<<"OpenXR visibility mask "<<(getMask?"enabled":"unavailable")<<std::endl;
         XrInstanceProperties props{XR_TYPE_INSTANCE_PROPERTIES};XR(xrGetInstanceProperties(instance,&props));
         trace<<"Runtime: "<<props.runtimeName<<std::endl;
         XrSystemGetInfo si{XR_TYPE_SYSTEM_GET_INFO};si.formFactor=XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
@@ -212,9 +230,14 @@ struct VR {
                 if(state==XR_SESSION_STATE_READY){
                     XrSessionBeginInfo b{XR_TYPE_SESSION_BEGIN_INFO};b.primaryViewConfigurationType=XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
                     XR(xrBeginSession(session,&b));running=true;prev=0;
+                    refreshMask(0);refreshMask(1);
                 }else if(state==XR_SESSION_STATE_STOPPING){
                     XR(xrEndSession(session));running=false;
                 }else if(state==XR_SESSION_STATE_EXITING||state==XR_SESSION_STATE_LOSS_PENDING)exit=true;
+            }else if(ev.type==XR_TYPE_EVENT_DATA_VISIBILITY_MASK_CHANGED_KHR){
+                auto& event=*reinterpret_cast<XrEventDataVisibilityMaskChangedKHR*>(&ev);
+                if(event.session==session&&event.viewConfigurationType==XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO)
+                    refreshMask(event.viewIndex);
             }else if(ev.type==XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING)exit=true;
             else if(ev.type==XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)center=true;
             ev={XR_TYPE_EVENT_DATA_BUFFER};
@@ -328,6 +351,8 @@ struct VR {
                     Camera camera{world(fromPose(v.pose)),tanf(f.angleLeft),tanf(f.angleRight),tanf(f.angleDown),tanf(f.angleUp)};
                     camera.pose.p+=draw.origin;
                     if(dx12)r.acquire(e.color[idx].Get());
+                    if constexpr(requires{r.hidden.select(r.device.Get(),i,masks[i]);})
+                        r.hidden.select(r.device.Get(),i,masks[i]);
                     r.render(camera,e.views[idx].Get(),width,height,gamma);
                     if(!testDir.empty() && (frames==3||frames==23)){
                         string name=i?"right":"left";

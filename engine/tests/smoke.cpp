@@ -6,7 +6,9 @@
 #include "spatial.hpp"
 #include <iostream>
 #include "scenery.hpp"
+#include "focus_test.hpp"
 int main(){
+    if(int status=checkFocus())return status;
     namespace sc=rift::scenery;
     if(sc::level(1,1,-1,false)!=0||sc::level(6,1,0,false)!=1||sc::level(27,1,1,false)!=2)return 41;
     if(sc::level(5,1,0,false)!=0||sc::level(4.7f,1,1,false)!=1)return 42;

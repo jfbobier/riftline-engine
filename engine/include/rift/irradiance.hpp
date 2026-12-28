@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "core.hpp"
+#include "focus.hpp"
 namespace rift {
 // Two scales in metres. RGB + blocker density at 40 cm, incident
 // direction and sky access at 80 cm. Both eyes see the same radiance.
@@ -11,7 +11,7 @@ struct Irradiance {
     ComPtr<ID3D11Texture3D> data;
     ComPtr<ID3D11ShaderResourceView> view;
     struct Sample {V rgb;float density;};
-    struct Volume {vector<Sample> voxels,probes;};
+    struct Volume {vector<Sample> voxels,probes;vector<LocalLight> lamps;};
     ComPtr<ID3D11Texture3D> sky;
     ComPtr<ID3D11ShaderResourceView> visibility;
     void setup(ID3D11Device*d){
@@ -24,7 +24,28 @@ struct Irradiance {
         HR(d->CreateTexture3D(&info,nullptr,&sky));
         HR(d->CreateShaderResourceView(sky.Get(),nullptr,&visibility));
     }
-    static Volume integrate(vector<Sample> src){
+    static Volume integrate(vector<Sample> src,const vector<V>& albedo={}){
+        if(src.size()!=N||(!albedo.empty()&&albedo.size()!=N))throw std::invalid_argument("Irradiance grid size");
+        // Merge the triangles of luminous meshes into one energy-weighted
+        // emitter per 3 m bin before the diffuse solve spreads their energy.
+        vector<LocalLight> bins(LightGrid::N);
+        for(int i=0;i<N;i++){
+            auto rgb=src[i].rgb;
+            float peak=max({rgb.x,rgb.y,rgb.z});if(peak<.08f)continue;
+            V p=corner+V{float(i%W)+.5f,float(i/W%H)+.5f,float(i/(W*H))+.5f}*cell;
+            V q=(p-LightGrid::origin)/LightGrid::step;
+            if(q.x<0||q.y<0||q.z<0||q.x>=LightGrid::W||q.y>=LightGrid::H||q.z>=LightGrid::D)continue;
+            auto& lamp=bins[int(q.x)+LightGrid::W*(int(q.y)+LightGrid::H*int(q.z))];
+            lamp.p+=p*peak;lamp.rgb+=rgb;lamp.radius+=peak;
+        }
+        std::stable_sort(bins.begin(),bins.end(),[](const auto&a,const auto&b){return a.radius>b.radius;});
+        vector<LocalLight> lamps;
+        for(auto b:bins){
+            if(b.radius<.22f||lamps.size()==192)break;
+            float power=b.radius;
+            lamps.push_back({b.p/power,clamp(2.f+sqrtf(power)*.59f,2.5f,6.f),
+                             b.rgb*(.92f/(1+.15f*power)),1});
+        }
         vector<V> a(N),b(N);
         for(int step=0;step<16;step++){
             for(int z=1;z<D-1;z++)for(int y=1;y<H-1;y++)for(int x=1;x<W-1;x++){
@@ -33,6 +54,28 @@ struct Irradiance {
                 b[i]=src[i].rgb+sum*((.956f-.734f*src[i].density)/6.f);
             }
             a.swap(b);
+        }
+        if(!albedo.empty()){
+            // Diffuse return from opaque faces. Accumulate incident neighbour
+            // light, tint by the receiving material, then diffuse back into air.
+            vector<V> reflected(N);
+            for(int z=1;z<D-1;z++)for(int y=1;y<H-1;y++)for(int x=1;x<W-1;x++){
+                int i=x+W*(y+H*z);float opacity=src[i].density;
+                if(opacity<.04f)continue;
+                V flux=(a[i-1]+a[i+1]+a[i-W]+a[i+W]+a[i-W*H]+a[i+W*H])*(opacity*.14f);
+                V c=albedo[i];
+                reflected[i]={flux.x*sat(c.x),flux.y*sat(c.y),flux.z*sat(c.z)};
+            }
+            vector<V> extra=reflected;
+            for(int step=0;step<5;step++){
+                for(int z=1;z<D-1;z++)for(int y=1;y<H-1;y++)for(int x=1;x<W-1;x++){
+                    int i=x+W*(y+H*z);
+                    V sum=extra[i-1]+extra[i+1]+extra[i-W]+extra[i+W]+extra[i-W*H]+extra[i+W*H];
+                    b[i]=reflected[i]+sum*((.89f-.71f*src[i].density)/6.f);
+                }
+                extra.swap(b);
+            }
+            for(int i=0;i<N;i++)a[i]+=extra[i];
         }
         for(int i=0;i<N;i++)src[i].rgb=a[i];
         // March a fixed set of cosine-weighted sky rays against the
@@ -71,7 +114,7 @@ struct Irradiance {
             }
             p[x+U*(y+T*z)]={moment/(1.5f+length(moment)),skyWeight/weights};
         }
-        return {std::move(src),std::move(p)};
+        return {std::move(src),std::move(p),std::move(lamps)};
     }
     void upload(ID3D11DeviceContext*ctx,const Volume& volume){
         ctx->UpdateSubresource(data.Get(),0,nullptr,volume.voxels.data(),W*sizeof(Sample),W*H*sizeof(Sample));
