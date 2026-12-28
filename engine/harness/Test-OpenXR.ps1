@@ -12,6 +12,8 @@ param(
     [switch] $StairTest,
     [switch] $ExerciseActions,
     [switch] $DX12,
+    [switch] $DualPass,
+    [switch] $Low,
     [ValidateSet('underpass','skybridge')] [string] $Deck,
     [string] $ValidationLayerDirectory = (Join-Path $PSScriptRoot "validation")
 )
@@ -34,6 +36,8 @@ $start.WorkingDirectory = $run
 $start.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
 $start.Arguments = "--xr-test --native --stop=$Stop"
 if ($DX12) {$start.Arguments += " --dx12"}
+if ($DualPass) {$start.Arguments += " --dual-pass"}
+if ($Low) {$start.Arguments += " --low"}
 if ($Deck) {
     if ($Stop -ne 28) {throw 'Use -Stop 28 for the Kite Market bridge test.'}
     $start.Arguments += " --$Deck"
@@ -131,7 +135,8 @@ if ($ValidationLayerDirectory) {
     }
 }
 if ($DX12 -and !($lines -match 'D3D12 direct queue')) {throw "D3D12 path unavailable. See $log"}
-if ($probe) {
+if ($DualPass -and ($lines -match 'stereo instanced')) {throw "Dual-pass override ignored. See $log"}
+if ($probe -or ($lines -match 'Radiance flags')) {
     foreach ($pair in @('left03,right03','left23,right23','left03,left23')) {
         $a,$b=$pair.Split(',')
         if ((Get-FileHash (Join-Path $run "$a.bmp")).Hash -eq (Get-FileHash (Join-Path $run "$b.bmp")).Hash) {
@@ -146,6 +151,8 @@ if ($probe) {
     stop=if (!$probe) {$Stop} else {$null}
     deck=$Deck
     graphics=if ($DX12) {'D3D12'} else {'D3D11'}
+    instanced=[bool]($lines -match 'stereo instanced')
+    low=[bool]$Low
     validation=[bool]$ValidationLayerDirectory
     width=$Width
     height=$Height

@@ -103,7 +103,35 @@ struct Impacts {
         std::erase_if(marks,[](const Impact&m){return m.age>=18;});
     }
 };
-struct LocalLight { V p;float radius;V rgb;float priority=1; };
+struct LocalLight { V p;float radius;V rgb;float priority=1;
+    V halfU{};float padU=0;V halfV{};float padV=0;
+};
+// Extract luminous rectangular faces from the two triangles of a Mesh quad.
+// Pick the largest face per fixture and retain a bounded number of emitters.
+template<class MeshType> vector<LocalLight> panels(const MeshType& mesh,int material,UINT cap=40){
+    vector<LocalLight> candidates;
+    for(size_t i=0;i+5<mesh.v.size();i+=3){
+        auto v=mesh.v.data()+i;
+        if(v->mat!=float(material)||v[3].mat!=v->mat||v->power<1)continue;
+        V u=(v[1].p-v->p)*.5f,w=(v[2].p-v[1].p)*.5f;
+        float a=length(u),b=length(w);
+        if(min(a,b)<.028f||a*b<.025f||max(a,b)>7||fabsf(dot(u,w))>.01f*a*b||
+           length(v[3].p-v[2].p)+length(v[5].p-v->p)+length(v[4].p-v->p-w*2)>.001f)continue;
+        V c=v->c;
+        candidates.push_back({v->p+u+w+v->n*.04f,clamp(3.f+max(a,b),3.5f,8.5f),
+            V{c.x*c.x,c.y*c.y,c.z*c.z}*(min(v->power,8.f)*1.85f),2.f,u,0,w,0});
+        i+=3;
+    }
+    auto power=[](const LocalLight& a){return length(a.rgb)*length(cross(a.halfU,a.halfV));};
+    std::stable_sort(candidates.begin(),candidates.end(),[&](auto&a,auto&b){return power(a)>power(b);});
+    vector<LocalLight> out;
+    for(auto& lamp:candidates){
+        if(out.size()>=cap)break;
+        if(std::none_of(out.begin(),out.end(),[&](auto& other){return length(lamp.p-other.p)<.6f;}))
+            out.push_back(lamp);
+    }
+    return out;
+}
 struct LightGrid {
     // Match focus.hlsli. Three-dimensional bins are shared by stereo, mirror
     // and weapon passes. Index zero is reserved for the empty sentinel.
@@ -152,5 +180,5 @@ struct LightGrid {
         }
     }
 };
-static_assert(sizeof(Impact)==48&&sizeof(LocalLight)==32&&sizeof(LightGrid::Cell)==48);
+static_assert(sizeof(Impact)==48&&sizeof(LocalLight)==64&&sizeof(LightGrid::Cell)==48);
 }

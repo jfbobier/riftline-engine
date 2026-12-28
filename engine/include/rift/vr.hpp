@@ -341,15 +341,23 @@ struct VR {
                 bool hold=paused||state!=XR_SESSION_STATE_FOCUSED||!p.tracked;
                 XRDraw draw=update(dt,p,hold);
                 if(!hold)vibrate(draw.pulse);
+                Camera cameras[2];
+                for(int i=0;i<2;i++){
+                    auto& v=views[i];auto f=v.fov;
+                    cameras[i]={world(fromPose(v.pose)),tanf(f.angleLeft),tanf(f.angleRight),tanf(f.angleDown),tanf(f.angleUp)};
+                    cameras[i].pose.p+=draw.origin;
+                }
+                // A layered renderer fills intermediate targets before either
+                // swapchain is acquired. Submission and readbacks stay per eye.
+                if constexpr(requires{r.stereoViews(cameras,masks,width,height);})
+                    r.stereoViews(cameras,masks,width,height);
                 for(int i=0;i<2;i++){
                     Eye &e=eyes[i];uint32_t idx=0;
                     XrSwapchainImageAcquireInfo ai{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
                     XR(xrAcquireSwapchainImage(e.chain,&ai,&idx));
                     XrSwapchainImageWaitInfo wait{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};wait.timeout=XR_INFINITE_DURATION;
                     XR(xrWaitSwapchainImage(e.chain,&wait));
-                    auto &v=views[i];auto f=v.fov;
-                    Camera camera{world(fromPose(v.pose)),tanf(f.angleLeft),tanf(f.angleRight),tanf(f.angleDown),tanf(f.angleUp)};
-                    camera.pose.p+=draw.origin;
+                    auto& v=views[i];auto& camera=cameras[i];
                     if(dx12)r.acquire(e.color[idx].Get());
                     if constexpr(requires{r.hidden.select(r.device.Get(),i,masks[i]);})
                         r.hidden.select(r.device.Get(),i,masks[i]);

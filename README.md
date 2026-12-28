@@ -4,6 +4,16 @@ A C++20 engine for Windows x64 games with native OpenXR, a desktop renderer and 
 
 **[Watch Black Tide gameplay on YouTube](https://youtu.be/u6DBoWiZygs)** · [Engine architecture](engine/README.md) · [OpenXR test harness](engine/harness/README.md) · [MIT license](LICENSE) · [Dependencies](THIRD-PARTY.md)
 
+## Radiance rendering
+
+[Download the standalone Radiance engine archive](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.5.0/Riftline-Engine-Radiance.zip) · [Black Tide v0.5.0](https://github.com/jfbobier/riftline-black-tide/releases/tag/v0.5.0)
+
+Compiled shaders are cached per GPU driver and rechecked on startup. The [Radiance guide](engine/RADIANCE.md) covers the Shader Model 5 passes, resource bindings, laptop budgets and coefficient packer. A native OpenXR client can supply `stereoViews` to process two views together. Devices without vertex-stage render-target array indexing keep the separate eye path.
+
+Riftline uses the fitted coefficients from [selfshadow/ltc_code](https://github.com/selfshadow/ltc_code) for rectangular lights. Credit goes to Eric Heitz, Jonathan Dupuy, Stephen Hill and David Neubelt for [Real-Time Polygonal-Light Shading with Linearly Transformed Cosines](https://eheitzresearch.wordpress.com/415-2/), ACM Transactions on Graphics (Proceedings of ACM SIGGRAPH 2016) 35(4), 2016.
+
+The other six implementations are original Riftline code informed by [Filament](https://github.com/google/filament) for GGX filtering, [MJP’s Shadows](https://github.com/TheRealMJP/Shadows) for stable cascades, [UnrealEngineSkyAtmosphere](https://github.com/sebh/UnrealEngineSkyAtmosphere) for sky scattering, [Wicked Engine](https://github.com/turanszkij/WickedEngine) for rain and particles, [Intel XeGTAO](https://github.com/GameTechDev/XeGTAO) for horizon integration and [StereoKit](https://github.com/StereoKit/StereoKit) for instanced stereo. See the [implementation notes](engine/RADIANCE.md) and [upstream notices](engine/vendor/radiance).
+
 ## Convert photogrammetry for VR
 
 [The standalone scenery pipeline](engine/SCANS.md) takes static GLB scans and a JSON catalog. It bakes reprojected materials, three levels of geometry and optional skyline silhouettes. The C++ helper selects one representation per object for both eyes. No game checkout or headset is required to author scenery.

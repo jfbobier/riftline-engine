@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "focus.hpp"
+#include "radiance.hpp"
 namespace rift {
 template<class T,UINT Count> struct GpuList {
     ComPtr<ID3D11Buffer> buffer;
@@ -45,16 +46,23 @@ struct ProbeBank {
     vector<Box> boxes=vector<Box>(count);
     GpuList<Box,count> params;
     UINT size=0,face=0;
+    radiance::SpecularFilter filter;
+    bool useGGX=false;
     ComPtr<ID3D11Texture2D> cube;
     ComPtr<ID3D11ShaderResourceView> array,one[count];
     ComPtr<ID3D11RenderTargetView> target[count*6];
     ComPtr<ID3D11DepthStencilView> depth;
-    void init(ID3D11Device*d,UINT side){
+    void init(ID3D11Device*d,UINT side,const fs::path& filterShader={},ShaderCache* cache=nullptr){
+        if(!filterShader.empty()){
+            ShaderCache direct;
+            filter.init(d,side,filterShader,cache?*cache:direct);useGGX=true;
+        }
         size=side;params.init(d);
         D3D11_TEXTURE2D_DESC t{};
         t.Width=t.Height=size;t.ArraySize=6*count;t.SampleDesc.Count=1;
         t.Format=DXGI_FORMAT_R16G16B16A16_FLOAT;
         t.BindFlags=D3D11_BIND_RENDER_TARGET|D3D11_BIND_SHADER_RESOURCE;
+        if(useGGX)t.BindFlags|=D3D11_BIND_UNORDERED_ACCESS;
         t.MiscFlags=D3D11_RESOURCE_MISC_TEXTURECUBE|D3D11_RESOURCE_MISC_GENERATE_MIPS;
         HR(d->CreateTexture2D(&t,nullptr,&cube));
         D3D11_SHADER_RESOURCE_VIEW_DESC s{};s.Format=t.Format;
@@ -92,7 +100,11 @@ struct ProbeBank {
             UINT i=face/6;
             draw(camera(boxes[i].centre,face%6),target[face].Get(),depth.Get(),size);
             c->OMSetRenderTargets(0,nullptr,nullptr);
-            if(face%6==5){c->GenerateMips(one[i].Get());boxes[i].ready=instant?1.f:.09f;}
+            if(face%6==5){
+                if(useGGX)filter.run(c,cube.Get(),i);
+                else c->GenerateMips(one[i].Get());
+                boxes[i].ready=instant?1.f:.09f;
+            }
         }
         params.bind(c,boxes,19);
         c->PSSetShaderResources(15,1,array.GetAddressOf());

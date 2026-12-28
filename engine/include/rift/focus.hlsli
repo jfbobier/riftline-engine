@@ -2,7 +2,7 @@
 // Include after supplying ggx(), gridPosition(), field and edgeLinear.
 // See GODOT.md for the source references behind the material and probe maths.
 struct RiftCell { uint4 first,second,marks; };
-struct RiftLight { float3 centre;float radius;float3 color;float priority; };
+struct RiftLight { float3 centre;float radius;float3 color;float priority;float3 halfU;float padU;float3 halfV;float padV; };
 struct RiftMark { float3 centre;float radius;float3 normal;float age;float3 color;float seed; };
 struct RiftBox { float3 centre;float ready;float3 extent;float pad; };
 TextureCubeArray<float4> riftAtlas : register(t15);
@@ -44,6 +44,11 @@ float3 riftLighting(float3 p,float3 n,float3 v,float3 diffuse,float rough,float3
                 occ+=field.SampleLevel(edgeLinear,gridPosition(lerp(a,light.centre,.67)),0).a;
                 vis=1-.87*smoothstep(.15,.92,occ);
             }
+            [branch]if(dot(light.halfU,light.halfU)>0){
+                float3 area=ltcRect(d,light.halfU,light.halfV,n,v,rough,f0,diffuse);
+                sum+=area*light.color*(vis*falloff*falloff);
+                continue;
+            }
             float3 spec=ggx(n,v,l,max(.26,rough),f0);
             sum+=(diffuse+.52*spec)*light.color*(vis*cosine*falloff*falloff/(.42+sq));
         }
@@ -62,7 +67,7 @@ float3 riftProbe(uint index,float3 p,float3 r,float rough,float3 fallback){
         float3 extent=b.extent-sign(r)*offset;
         float3 dist=extent/max(.00001,abs(r));
         float3 projected=offset+r*min(dist.x,min(dist.y,dist.z));
-        float3 spec=riftAtlas.SampleLevel(edgeLinear,float4(projected,index),rough*(2-rough)*5.3).rgb;
+        float3 spec=riftAtlas.SampleLevel(edgeLinear,float4(projected,index),(effects&2)?rough*(highQuality?7:6):rough*(2-rough)*5.3).rgb;
         result=lerp(fallback,min(spec,8),weight*.88);
     }
     return result;

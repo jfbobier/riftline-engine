@@ -2,6 +2,21 @@
 
 Original engine code is distributed under the [MIT license](LICENSE).
 
+## Radiance
+
+Riftline uses the fitted coefficients from [selfshadow/ltc_code](https://github.com/selfshadow/ltc_code) for rectangular lights. Credit goes to Eric Heitz, Jonathan Dupuy, Stephen Hill and David Neubelt for [Real-Time Polygonal-Light Shading with Linearly Transformed Cosines](https://eheitzresearch.wordpress.com/415-2/), ACM Transactions on Graphics (Proceedings of ACM SIGGRAPH 2016) 35(4), 2016.
+
+The other six implementations are original Riftline code informed by [Filament](https://github.com/google/filament) for GGX filtering, [MJP’s Shadows](https://github.com/TheRealMJP/Shadows) for stable cascades, [UnrealEngineSkyAtmosphere](https://github.com/sebh/UnrealEngineSkyAtmosphere) for sky scattering, [Wicked Engine](https://github.com/turanszkij/WickedEngine) for rain and particles, [Intel XeGTAO](https://github.com/GameTechDev/XeGTAO) for horizon integration and [StereoKit](https://github.com/StereoKit/StereoKit) for instanced stereo. See the [implementation notes](engine/RADIANCE.md) and [upstream notices](engine/vendor/radiance).
+
+The [LTC license](engine/vendor/radiance/ltc-LICENSE.txt) and paper credit apply to the bundled binary coefficients. Preserve the notice with source and binary distributions. The remaining projects are design references. Their notices are included for attribution.
+
+- [Filament, Apache 2.0](engine/vendor/radiance/filament-LICENSE.txt)
+- [Shadows, MIT](engine/vendor/radiance/MJP-LICENSE.txt)
+- [UnrealEngineSkyAtmosphere, MIT](engine/vendor/radiance/Atmosphere-LICENSE.txt)
+- [Wicked Engine, MIT](engine/vendor/radiance/WickedEngine-LICENSE.txt)
+- [XeGTAO, MIT](engine/vendor/radiance/XeGTAO-LICENSE.txt)
+- [StereoKit, MIT](engine/vendor/radiance/StereoKit-LICENSE.txt)
+
 ## Godot Engine
 
 Copyright (c) 2014-present Godot Engine contributors. Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. See the [Godot MIT notice](engine/Godot-LICENSE.txt) and [source references and adaptations](engine/GODOT.md).
@@ -43,4 +58,3 @@ The build uses the following source subsets. The archive [native-src.zip](engine
 | [RVO2 9f741bb](https://github.com/snape/RVO2/tree/9f741bbed308086f835abc9c3d44c612798a9962) | Reciprocal crowd avoidance | [Apache 2.0](engine/vendor/rvo2/LICENSE) |
 
 [RVO2 sources](engine/vendor/rvo2) include an added static-link Export.h that supplies an empty RVO_EXPORT macro. The upstream algorithm and its copyright notices are retained.
-

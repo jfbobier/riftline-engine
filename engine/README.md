@@ -43,3 +43,5 @@ The original engine source is MIT licensed. See [the dependency notices](../THIR
 ## Rendering and animation helpers
 
 [Lighting, reflection probes, decals, OpenXR visibility masks and arm IK](GODOT.md) includes the Godot references and integration guide.
+
+[The Radiance guide](RADIANCE.md) covers area lights, GGX filtering, stable shadow cascades, scattering, rain and sparks, horizon occlusion, stereo instancing and the driver-aware shader cache. For a game that accepts the command-line options, pass `-DualPass` or `-Low` to the OpenXR harness to exercise the separate eye path or laptop preset.

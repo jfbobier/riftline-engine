@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "core.hpp"
+#include "shader_cache.hpp"
 #include <d3d12.h>
 #include <d3d11on12.h>
 #include <dxgi1_4.h>
 namespace rift {
 struct Graphics {
+    ShaderCache shaders;
     ComPtr<ID3D12Device> native;
     ComPtr<ID3D12CommandQueue> queue;
     ComPtr<ID3D11On12Device> bridge;
@@ -48,6 +49,7 @@ struct Graphics {
         if(native){ComPtr<IDXGIFactory4> f;HR(factory.As(&f));HR(f->EnumAdapterByLuid(native->GetAdapterLuid(),IID_PPV_ARGS(&a)));}
         else{ComPtr<IDXGIDevice> dx;HR(device.As(&dx));HR(dx->GetAdapter(&a));}
         DXGI_ADAPTER_DESC d{}; a->GetDesc(&d);
+        shaders.start(a.Get(),UINT(device->GetFeatureLevel()),dx12);
         trace<<"Adapter: "<<fs::path(d.Description).string()<<std::endl;
     }
     void wrap(ID3D12Resource* source,D3D12_RESOURCE_STATES state,ID3D11Texture2D** result){
