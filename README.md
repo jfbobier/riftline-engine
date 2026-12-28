@@ -2,7 +2,7 @@
 
 A C++20 engine for Windows x64 games with native OpenXR, a desktop renderer and automated headset simulation. [Black Tide](https://github.com/jfbobier/riftline-black-tide) is the first game built on Riftline.
 
-[Engine architecture](engine/README.md) · [OpenXR test harness](engine/harness/README.md) · [MIT license](LICENSE) · [Dependencies](THIRD-PARTY.md)
+**[Watch Black Tide gameplay on YouTube](https://youtu.be/u6DBoWiZygs)** · [Engine architecture](engine/README.md) · [OpenXR test harness](engine/harness/README.md) · [MIT license](LICENSE) · [Dependencies](THIRD-PARTY.md)
 
 ## Test without a headset
 
