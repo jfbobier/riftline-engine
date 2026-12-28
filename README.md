@@ -4,6 +4,10 @@ A C++20 engine for Windows x64 games with native OpenXR, a desktop renderer and 
 
 **[Watch Black Tide gameplay on YouTube](https://youtu.be/u6DBoWiZygs)** · [Engine architecture](engine/README.md) · [OpenXR test harness](engine/harness/README.md) · [MIT license](LICENSE) · [Dependencies](THIRD-PARTY.md)
 
+## Convert photogrammetry for VR
+
+[The standalone scenery pipeline](engine/SCANS.md) takes static GLB scans and a JSON catalog. It bakes reprojected materials, three levels of geometry and optional skyline silhouettes. The C++ helper selects one representation per object for both eyes. No game checkout or headset is required to author scenery.
+
 ## Test without a headset
 
 Extract the full repository, open PowerShell in the root and run

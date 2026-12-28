@@ -2,6 +2,10 @@
 
 A native Windows x64 C++20 library for OpenXR and desktop games. The library compiles in isolation. The Black Tide campaign, renderer styles, actors, sound bank, input mapping to actions and mission rules live in the game. There is no editor process.
 
+## Offline scenery
+
+[Convert scans and bake distant silhouettes](SCANS.md) from the command line. The tool takes a JSON catalog and GLBs. It produces three levels of detail, reprojected maps and an optional eight-view atlas for skyline geometry. The same head position selects geometry for both eyes.
+
 ## Test stereo without a headset
 
 Run `.\engine\harness\Verify.ps1` in PowerShell from the package root. The [included harness](harness/README.md) runs both graphics modes against its own simulator with Khronos validation and writes JSON and stereo captures. The independent client uses the same OpenXR code as the game. Use `build.cmd xr-harness` to rebuild the probe and simulator.
