@@ -2,6 +2,9 @@
 #pragma once
 #include "shader_cache.hpp"
 #include "gpu.hpp"
+#ifdef RIFT_NATIVE12
+#include "dlss.hpp"
+#endif
 #include <d3d12.h>
 #include <d3d11on12.h>
 #include <dxgi1_4.h>
@@ -20,6 +23,9 @@ struct Graphics {
     ComPtr<IDXGISwapChain3> flip;
     ComPtr<gpu::Texture2D> back[2];
     ComPtr<gpu::RenderTargetView> output[2];
+#ifdef RIFT_NATIVE12
+    std::unique_ptr<DLSS> dlss;
+#endif
     UINT current=0;
     void initDevice(const LUID* luid,bool software=false,bool dx12=false){
         HR(CreateDXGIFactory1(IID_PPV_ARGS(&factory)));
@@ -112,6 +118,9 @@ struct Graphics {
     }
     HRESULT present(UINT sync,UINT flags=0){
         if(flip)release(back[current].Get());
+#ifdef RIFT_NATIVE12
+        if(dlss)return dlss->output(swap.Get())->Present(sync,flags);
+#endif
         return swap->Present(sync,flags);
     }
     void capture(gpu::Texture2D*source,const fs::path &file){

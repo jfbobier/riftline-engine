@@ -4,9 +4,21 @@ A C++20 engine for Windows x64 games with native OpenXR, a desktop renderer and 
 
 **[Watch Black Tide gameplay on YouTube](https://youtu.be/u6DBoWiZygs)** · [Engine architecture](engine/README.md) · [OpenXR test harness](engine/harness/README.md) · [MIT license](LICENSE) · [Dependencies](THIRD-PARTY.md)
 
+## Source SDK 1.0.0
+
+**[Download the SDK and OpenXR harness for Windows x64](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.7.0/Riftline-Engine-SDK-1.0.0.zip)** · [Black Tide v0.7.0](https://github.com/jfbobier/riftline-black-tide/releases/tag/v0.7.0) · [SHA-256 checksums](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.7.0/Black-Tide-v0.7.0-SHA256.txt)
+
+[SDK guide](engine/SDK.md) · [API manifest](engine/Agent/API.json) · [Settings](engine/Agent/CVars.md) · [Test recipes](engine/Agent/Recipes/checks.md)
+
+Run `build.cmd engine-check` and `rift sdk describe physics --json` from the repository root. Link against `Riftline::SDK` for C++20 math, input, world services, physics, navigation, animation, jobs, tick dependencies, settings and diagnostics. The engine's OpenXR probe runs with `rift test openxr`. [Black Tide](https://github.com/jfbobier/riftline-black-tide) supplies the game bindings and rendering adapter.
+
+## Optional DLSS Quality preview
+
+The native DX12 client now supports [DLSS Super Resolution](engine/DLSS.md) through NVIDIA Streamline. The MIT source includes the integration and headers. The proprietary runtime is an optional separate download. Black Tide v0.7.0 includes a launcher that offers to install that runtime on first use.
+
 ## Frame scheduling and native Direct3D 12
 
-**[Download Riftline Engine with the OpenXR harness](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.6.0/Riftline-Engine-Performance.zip)** · [Black Tide Performance v0.6.0](https://github.com/jfbobier/riftline-black-tide/releases/tag/v0.6.0) · [GPU timings](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.6.0/Black-Tide-Performance.csv)
+**[Previous engine package with the OpenXR harness](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.6.0/Riftline-Engine-Performance.zip)** · [Black Tide Performance v0.6.0](https://github.com/jfbobier/riftline-black-tide/releases/tag/v0.6.0) · [GPU timings](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.6.0/Black-Tide-Performance.csv)
 
 The source tree now includes a native D3D12 renderer with three frame slots, indirect draws, asynchronous weather simulation and optional Tier 2 variable-rate shading. The D3D11 path shares the job scheduler, meshlet culling, shadow cache, GPU timing, adaptive resolution and late OpenXR pose updates. Black Tide builds both paths by default.
 

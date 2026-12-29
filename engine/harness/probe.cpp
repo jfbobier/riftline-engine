@@ -40,14 +40,15 @@ static int run(bool dx12){
     if(!GetEnvironmentVariableW(L"SIMXR_AUTOMATION_ONLY",nullptr,0)||!GetEnvironmentVariableW(L"XR_RUNTIME_JSON",nullptr,0))
         throw std::runtime_error("Run through engine/harness/Test-OpenXR.ps1");
     Target target;
-    VR vr;vr.probe(dx12);
+    static constexpr rift::sdk::Action inputs[]={{"fire",rift::sdk::Hand::right,rift::sdk::Control::trigger}};
+    VR vr;vr.actionMap={inputs};vr.probe(dx12);
     if(dx12&&!vr.dx12)throw std::runtime_error("D3D12 unavailable");
     target.initDevice(&vr.req.adapterLuid,false,vr.dx12);
     vr.setup(target,1.f);
     bool paused=false;
-    auto update=[&](float,const Pilot& p,bool){
+    auto update=[&](float,const rift::sdk::ControllerFrame& p,bool){
         trace<<"Frame "<<vr.frames<<" IPD "<<vr.lastIPD<<" head dir "<<-p.head.z.x<<","<<-p.head.z.y
-             <<" aim "<<p.tracked<<" trigger "<<p.fire<<std::endl;
+             <<" aim "<<p.tracked<<" trigger "<<p.buttons.held[0]<<std::endl;
         return XRDraw{};
     };
     ULONGLONG limit=GetTickCount64()+30000;

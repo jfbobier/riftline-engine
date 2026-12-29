@@ -15,6 +15,8 @@ if not defined target set "target=engine-check"
 set "project=."
 if /i "%target%"=="xr-harness" set "project=engine"
 if /i "%target%"=="engine-check" set "project=engine"
+if /i "%target%"=="rift-sdk" set "project=engine"
+if /i "%target%"=="sdk-checks" set "project=engine"
 if "%project%"=="engine" (
     set "RIFT_BUILD=%RIFT_BUILD%\standalone"
 )
@@ -22,5 +24,5 @@ cmake.exe -S "%project%" -B "%RIFT_BUILD%" -G Ninja -DCMAKE_BUILD_TYPE=Release
 if errorlevel 1 exit /b 1
 cmake.exe --build "%RIFT_BUILD%" --target "%target%" --parallel %RIFT_JOBS%
 if errorlevel 1 exit /b 1
-if /i "%target%"=="engine-check" "%RIFT_BUILD%\engine-check.exe"
+if /i "%target%"=="engine-check" ctest.exe --test-dir "%RIFT_BUILD%" --output-on-failure
 exit /b %errorlevel%

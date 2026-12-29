@@ -12,6 +12,8 @@ param(
     [switch] $StairTest,
     [switch] $ExerciseActions,
     [switch] $DX12,
+    [switch] $DLSSQuality,
+    [switch] $TemporalInputs,
     [switch] $DualPass,
     [switch] $Profile,
     [switch] $Adaptive,
@@ -19,12 +21,17 @@ param(
     [switch] $NoVRS,
     [switch] $Bridge,
     [switch] $Serial,
+    [string[]] $Settings = @(),
     [ValidateRange(32,600)] [int] $Frames = 32,
     [switch] $Low,
     [ValidateSet('underpass','skybridge')] [string] $Deck,
     [string] $ValidationLayerDirectory = (Join-Path $PSScriptRoot "validation")
 )
 $ErrorActionPreference = 'Stop'
+if ($DLSSQuality -or $TemporalInputs) {
+    if ($Bridge -or ($DLSSQuality -and $TemporalInputs)) {throw "Choose one native D3D12 upscaling scenario"}
+    $DX12=$true
+}
 if ($Bridge -and !$DX12) {throw "Specify -DX12 with -Bridge"}
 $exe = (Resolve-Path -LiteralPath $Executable).Path
 $probe = [IO.Path]::GetFileName($exe) -eq "xr-probe.exe"
@@ -43,7 +50,7 @@ $start.UseShellExecute = $false
 $start.WorkingDirectory = $run
 $start.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
 $start.Arguments = "--xr-test --native --stop=$Stop"
-if ($probe -and ($Frames -ne 32 -or $Profile -or $Adaptive)) {throw "Profiling requires a game client"}
+if ($probe -and ($Frames -ne 32 -or $Profile -or $Adaptive -or $TemporalInputs -or $DLSSQuality)) {throw "Profiling requires a game client"}
 if ($Profile) {$start.Arguments += " --profile"}
 if ($Adaptive) {$start.Arguments += " --adaptive"}
 if ($NoCulling) {$start.Arguments += " --no-culling"}
@@ -51,9 +58,15 @@ if ($NoVRS) {$start.Arguments += " --no-vrs"}
 if ($Bridge) {$start.Arguments += " --bridge"}
 if ($Serial) {$start.Arguments += " --serial"}
 if ($Frames -ne 32) {$start.Arguments += " --frames=$Frames"}
+if ($DLSSQuality) {$start.Arguments += " --dlss-quality"}
+if ($TemporalInputs) {$start.Arguments += " --test-temporal-inputs"}
 if ($DX12) {$start.Arguments += " --dx12"}
 if ($DualPass) {$start.Arguments += " --dual-pass"}
 if ($Low) {$start.Arguments += " --low"}
+foreach ($setting in $Settings) {
+    if ($setting -notmatch '^[a-zA-Z][a-zA-Z0-9.]*=[a-zA-Z0-9.+-]+$') {throw "Invalid setting $setting"}
+    $start.Arguments += " --set=$setting"
+}
 if ($Deck) {
     if ($Stop -ne 28) {throw 'Use -Stop 28 for the Kite Market bridge test.'}
     $start.Arguments += " --$Deck"
@@ -156,13 +169,24 @@ if ($DX12 -and !$Bridge -and !$probe -and (Test-Path (Join-Path (Split-Path $exe
     throw "Native D3D12 module failed to start. See $log"
 }
 if ($Bridge -and $native12) {throw "Bridge override ignored. See $log"}
+$expectedViews=$Frames*2
+if ($TemporalInputs -and !($lines -match "^Temporal input views $expectedViews$")) {throw "Missing temporal eye inputs. See $log"}
+if ($TemporalInputs -and @($lines -match '^Checked temporal eye [01] .* invalid 0$').Count -ne 4) {throw "Incomplete temporal readback checks. See $log"}
+$evaluated=[bool]($lines -match "^DLSS completed $expectedViews evaluations across $Frames frames$")
+if ($DLSSQuality -and ($lines -match '^DLSS Quality ') -and !$evaluated) {throw "DLSS stopped after startup. See $log"}
+if ($DLSSQuality -and !$evaluated) {Write-Warning "DLSS did not run. Testing fallback only. See $log"}
 if ($NoVRS -and ($lines -match '^VRS image ')) {throw "VRS override ignored. See $log"}
 if ($Profile -and !(Test-Path -LiteralPath (Join-Path $run 'GpuTimes.csv'))) {throw "No GPU timings in $run"}
 if ($DualPass -and ($lines -match 'stereo instanced')) {throw "Dual-pass override ignored. See $log"}
 if ($probe -or ($lines -match 'Radiance flags')) {
+    function Get-CaptureDigest([string]$file) {
+        $algorithm=[Security.Cryptography.SHA256]::Create()
+        try {[BitConverter]::ToString($algorithm.ComputeHash([IO.File]::ReadAllBytes($file)))}
+        finally {$algorithm.Dispose()}
+    }
     foreach ($pair in @('left03,right03','left23,right23','left03,left23')) {
         $a,$b=$pair.Split(',')
-        if ((Get-FileHash (Join-Path $run "$a.bmp")).Hash -eq (Get-FileHash (Join-Path $run "$b.bmp")).Hash) {
+        if ((Get-CaptureDigest (Join-Path $run "$a.bmp")) -eq (Get-CaptureDigest (Join-Path $run "$b.bmp"))) {
             throw "Identical probe frames $a and $b in $run"
         }
     }
@@ -175,6 +199,8 @@ if ($probe -or ($lines -match 'Radiance flags')) {
     deck=$Deck
     graphics=if ($DX12) {'D3D12'} else {'D3D11'}
     backend=if ($native12) {'D3D12'} elseif ($DX12) {'D3D11On12'} else {'D3D11'}
+    dlssQuality=$evaluated
+    temporalInputs=[bool]$TemporalInputs
     variableRate=[bool]($lines -match '^VRS image ')
     instanced=[bool]($lines -match 'stereo instanced')
     low=[bool]$Low

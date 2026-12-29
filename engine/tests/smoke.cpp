@@ -11,6 +11,7 @@
 #include "mesh.hpp"
 #include "packet_gpu.hpp"
 #include "timing.hpp"
+#include "temporal.hpp"
 // Simulate a driver update with a different identity while keeping the
 // executable and shader constant. No GPU or installed driver is changed.
 int cacheTest(){
@@ -36,7 +37,42 @@ int cacheTest(){
     std::cout<<"PASS shader reuse, variant, driver, include change and invalid entry recovery\n";
     return 0;
 }
+static int checkTemporal(){
+    using namespace DirectX;
+    using namespace rift;
+    TemporalFrame f;
+    Camera stereo[2]={{{{-.032f,1.6f,0}},-1.2f,.83f,-.91f,1.06f},
+                      {{{ .032f,1.6f,0}},-.83f,1.2f,-.91f,1.06f}};
+    f.advance(stereo,2,5,800,880,false);
+    if(!f.reset||fabsf(f.jy)>.5f)return 100;
+    auto previous=f.eyes[0].worldToClip;
+    stereo[0].pose.p.x+=.03f;stereo[1].pose.p.x+=.03f;
+    f.advance(stereo,2,5,800,880,false);
+    if(f.reset||f.jx==0)return 101;
+    auto close=[](float a,float b){return fabsf(a-b)<.0002f;};
+    XMVECTOR point=XMVectorSet(.3f,1.56f,-4,1);
+    auto clip=XMVector4Transform(point,XMLoadFloat4x4(&f.eyes[0].worldToClip));
+    auto last=XMVector4Transform(clip,XMLoadFloat4x4(&f.eyes[0].toPrevious));
+    auto actual=XMVector4Transform(point,XMLoadFloat4x4(&previous));
+    auto back=XMVector4Transform(last,XMLoadFloat4x4(&f.eyes[0].toCurrent));
+    if(!XMVector4NearEqual(last,actual,XMVectorReplicate(.0004f))||
+       !XMVector4NearEqual(back,clip,XMVectorReplicate(.0004f)))return 102;
+    for(int i=0;i<2;i++){
+        auto a=stereo[i];auto j=f.jitter(a);
+        if(!close((a.l-j.l)*800/(a.r-a.l),f.jx)||!close((j.b-a.b)*880/(a.t-a.b),f.jy))return 103;
+        auto proj=XMLoadFloat4x4(&f.eyes[i].projection);
+        auto corner=XMVector3TransformCoord(XMVectorSet(a.l,a.t,-1,1),proj);
+        if(!close(XMVectorGetX(corner),-1)||!close(XMVectorGetY(corner),1))return 104;
+    }
+    stereo[1].pose.p.z+=1.2f;f.advance(stereo,2,5,800,880,false);
+    if(!f.reset||f.sequence!=1)return 105;
+    f.advance(stereo,2,6,800,880,false);if(!f.reset)return 106;
+    f.advance(stereo,2,6,640,704,false);if(!f.reset)return 107;
+    std::cout<<"PASS asymmetric stereo jitter, camera reprojection and history cuts\n";
+    return 0;
+}
 int main(){
+    if(int status=checkTemporal())return status;
     if(int status=cacheTest())return status;
     if(int status=checkFocus())return status;
     rift::FrameBudget budget;budget.enabled=true;

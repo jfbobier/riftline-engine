@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "graphics.hpp"
-#include "input.hpp"
+#include "sdk/runtime.hpp"
 #define XR_USE_GRAPHICS_API_D3D12
 #define XR_USE_PLATFORM_WIN32
 #define XR_USE_GRAPHICS_API_D3D11
@@ -37,8 +37,9 @@ struct VR {
     Frame anchor;
     XrGraphicsRequirementsD3D11KHR req{XR_TYPE_GRAPHICS_REQUIREMENTS_D3D11_KHR};
     XrActionSet actions{};
-    XrAction aim{},trigger{},shield{},walk{},turn{},pulse{},grab{},swapWeapon{},recenter{},pauseAction{};
-    XrAction leftAim{},magnet{},reflex{},pull{},boost{};
+    XrAction aim{},leftAim{},walk{},turn{},pulse{},recenter{},pauseAction{};
+    XrAction buttons[rift::sdk::actionLimit]{};
+    rift::sdk::ActionMap actionMap{};
     bool pausePressed=false,turnHeld=false;
     XrPath hand[2]{};
     struct Eye {
@@ -99,7 +100,7 @@ struct VR {
     }
     void bindings(){
         XrActionSetCreateInfo ai{XR_TYPE_ACTION_SET_CREATE_INFO};
-        strcpy_s(ai.actionSetName,"station");strcpy_s(ai.localizedActionSetName,"Station defense");
+        strcpy_s(ai.actionSetName,"gameplay");strcpy_s(ai.localizedActionSetName,"Gameplay");
         XR(xrCreateActionSet(instance,&ai,&actions));
         hand[0]=path("/user/hand/left");hand[1]=path("/user/hand/right");
         auto action=[&](XrAction &a,XrActionType kind,const char*name,int side){
@@ -110,40 +111,33 @@ struct VR {
         };
         action(aim,XR_ACTION_TYPE_POSE_INPUT,"aim",1);
         action(leftAim,XR_ACTION_TYPE_POSE_INPUT,"offhand",0);
-        action(magnet,XR_ACTION_TYPE_BOOLEAN_INPUT,"recall",1);
-        action(reflex,XR_ACTION_TYPE_BOOLEAN_INPUT,"reflex",1);
-        action(pull,XR_ACTION_TYPE_BOOLEAN_INPUT,"grapple",0);
-        action(boost,XR_ACTION_TYPE_BOOLEAN_INPUT,"boost",0);
-        action(trigger,XR_ACTION_TYPE_BOOLEAN_INPUT,"fire",1);
-        action(shield,XR_ACTION_TYPE_BOOLEAN_INPUT,"shield",0);
         action(walk,XR_ACTION_TYPE_VECTOR2F_INPUT,"strafe",0);
         action(turn,XR_ACTION_TYPE_VECTOR2F_INPUT,"turn",1);
         action(pulse,XR_ACTION_TYPE_VIBRATION_OUTPUT,"recoil",1);
-        action(grab,XR_ACTION_TYPE_BOOLEAN_INPUT,"recover",1);
-        action(swapWeapon,XR_ACTION_TYPE_BOOLEAN_INPUT,"holster",0);
         action(recenter,XR_ACTION_TYPE_BOOLEAN_INPUT,"recenter",0);
         action(pauseAction,XR_ACTION_TYPE_BOOLEAN_INPUT,"pause",1);
+        actionMap.validate();
+        for(size_t i=0;i<actionMap.buttons.size();++i){
+            auto a=actionMap.buttons[i];
+            action(buttons[i],XR_ACTION_TYPE_BOOLEAN_INPUT,string(a.name).c_str(),int(a.hand));
+        }
         int accepted=0;
-        auto profile=[&](string profileName,string fire,string stick,string button){
+        for(auto& profile:rift::sdk::profiles){
+            string profileName=profile.name,stick=profile.axis;
             string l="/user/hand/left",r="/user/hand/right";
             vector<XrActionSuggestedBinding> pairs{
-                {leftAim,path(l+"/input/aim/pose")},
-                {aim,path(r+"/input/aim/pose")},{trigger,path(r+"/input/"+fire)},
-                {shield,path(l+"/input/"+fire)},{pulse,path(r+"/output/haptic")}};
+                {leftAim,path(l+"/input/aim/pose")},{aim,path(r+"/input/aim/pose")},{pulse,path(r+"/output/haptic")}};
             if(!stick.empty()){
                 pairs.push_back({walk,path(l+"/input/"+stick)});
                 pairs.push_back({turn,path(r+"/input/"+stick)});
             }
-            if(!button.empty())pairs.push_back({grab,path(r+"/input/"+button)});
-            if(profileName=="oculus/touch_controller"||profileName=="valve/index_controller"){
-                pairs.push_back({magnet,path(r+"/input/squeeze/value")});
-                pairs.push_back({pull,path(l+"/input/squeeze/value")});
-                pairs.push_back({reflex,path(r+"/input/thumbstick/click")});
-                pairs.push_back({boost,path(l+"/input/thumbstick/click")});
+            for(size_t i=0;i<actionMap.buttons.size();++i){
+                auto a=actionMap.buttons[i];
+                const char* suffix=profile.path(a);
+                if(*suffix)pairs.push_back({buttons[i],path((int(a.hand)?r:l)+"/input/"+suffix)});
             }
-            if(profileName=="oculus/touch_controller"){
+            if(profile.touch){
                 pairs.push_back({recenter,path(l+"/input/x/click")});
-                pairs.push_back({swapWeapon,path(l+"/input/y/click")});
                 pairs.push_back({pauseAction,path(r+"/input/b/click")});
             }
             XrInteractionProfileSuggestedBinding b{XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
@@ -152,12 +146,7 @@ struct VR {
             XrResult result=xrSuggestInteractionProfileBindings(instance,&b);
             if(XR_SUCCEEDED(result))accepted++;
             trace<<"Profile "<<profileName<<" result "<<int(result)<<std::endl;
-        };
-        profile("oculus/touch_controller","trigger/value","thumbstick","a/click");
-        profile("valve/index_controller","trigger/value","thumbstick","a/click");
-        profile("microsoft/motion_controller","trigger/value","thumbstick","squeeze/click");
-        profile("htc/vive_controller","trigger/click","trackpad","squeeze/click");
-        profile("khr/simple_controller","select/click","","");
+        }
         if(!accepted)throw std::runtime_error("No OpenXR controller profiles accepted.");
         XrSessionActionSetsAttachInfo at{XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO};
         at.countActionSets=1;at.actionSets=&actions;
@@ -253,7 +242,7 @@ struct VR {
     Frame world(Frame a)const{
         return {anchor.pt(a.p),anchor.dir(a.x),anchor.dir(a.y),anchor.dir(a.z)};
     }
-    void controls(Pilot &p,XrTime t,bool paused){
+    void controls(rift::sdk::ControllerFrame &p,XrTime t,bool paused){
         p.tracked=false;
         if(state!=XR_SESSION_STATE_FOCUSED)return;
         XrActiveActionSet active{actions,XR_NULL_PATH};
@@ -268,9 +257,14 @@ struct VR {
         };
         if(pressed(recenter,0,true))center=true;
         if(pressed(pauseAction,1,true))pausePressed=true;
-        p.fire=pressed(trigger,1);p.guard=pressed(shield,0);p.grab=pressed(grab,1,true);p.swap=pressed(swapWeapon,0,true);
-        p.recall=pressed(magnet,1);p.reflex=pressed(reflex,1);
-        p.pull=pressed(pull,0);p.jet=pressed(boost,0);
+        for(size_t i=0;i<actionMap.buttons.size();++i){
+            auto binding=actionMap.buttons[i];
+            XrActionStateGetInfo query{XR_TYPE_ACTION_STATE_GET_INFO};
+            query.action=buttons[i];query.subactionPath=hand[int(binding.hand)];
+            XrActionStateBoolean stateNow{XR_TYPE_ACTION_STATE_BOOLEAN};
+            XR(xrGetActionStateBoolean(session,&query,&stateNow));
+            p.buttons.sample(i,stateNow.isActive&&stateNow.currentState,stateNow.changedSinceLastSync!=0);
+        }
         XrActionStateGetInfo get{XR_TYPE_ACTION_STATE_GET_INFO};get.action=walk;get.subactionPath=hand[0];
         XrActionStateVector2f stick{XR_TYPE_ACTION_STATE_VECTOR2F};
         XR(xrGetActionStateVector2f(session,&get,&stick));
@@ -281,7 +275,7 @@ struct VR {
         XR(xrGetActionStateVector2f(session,&get,&rotation));
         float x=rotation.isActive?rotation.currentState.x:0.f;
         if(fabsf(x)<.37f)turnHeld=false;
-        if(rotation.isActive&&fabsf(x)<.56f){p.smash=rotation.currentState.y>.72f;p.dash=rotation.currentState.y<-.72f;}
+        p.turnX=x;p.turnY=rotation.isActive?rotation.currentState.y:0;
         get.action=leftAim;get.subactionPath=hand[0];
         XrActionStatePose off{XR_TYPE_ACTION_STATE_POSE};XR(xrGetActionStatePose(session,&get,&off));
         if(off.isActive){
@@ -294,7 +288,7 @@ struct VR {
         if(pose.isActive){
             XrSpaceLocation loc{XR_TYPE_SPACE_LOCATION};XR(xrLocateSpace(aimSpace,local,t,&loc));
             const auto valid=XR_SPACE_LOCATION_ORIENTATION_VALID_BIT|XR_SPACE_LOCATION_POSITION_VALID_BIT;
-            if((loc.locationFlags&valid)==valid){p.gun=world(fromPose(loc.pose));p.tracked=true;}
+            if((loc.locationFlags&valid)==valid){p.right=world(fromPose(loc.pose));p.tracked=true;}
         }
         // Rotate the local reference frame around the tracked head, including
         // both eyes and the aim pose. Require a return to neutral between taps.
@@ -305,9 +299,14 @@ struct VR {
             auto turnPose=[&](Frame f){
                 return Frame{pivot+rotationFrame.dir(f.p-pivot),rotationFrame.dir(f.x),rotationFrame.dir(f.y),rotationFrame.dir(f.z)};
             };
-            anchor=turnPose(anchor);p.head=turnPose(p.head);p.gun=turnPose(p.gun);if(p.offHand)p.left=turnPose(p.left);
+            anchor=turnPose(anchor);p.head=turnPose(p.head);p.right=turnPose(p.right);if(p.offHand)p.left=turnPose(p.left);
         }
-        sawController|=p.tracked;sawTrigger|=p.tracked&&p.fire;
+        sawController|=p.tracked;
+        for(size_t i=0;i<actionMap.buttons.size();++i){
+            auto a=actionMap.buttons[i];
+            if(a.hand==rift::sdk::Hand::right&&a.control==rift::sdk::Control::trigger)
+                sawTrigger|=p.tracked&&p.buttons.held[i];
+        }
     }
     void vibrate(float amplitude){
         if(amplitude<=0 || state!=XR_SESSION_STATE_FOCUSED)return;
@@ -343,22 +342,24 @@ struct VR {
                     anchor.p=Y*1.67f-anchor.dir(head.p);
                     center=false;
                 }
-                Pilot p;p.vr=true;p.head=world(head);controls(p,t,paused);
+                rift::sdk::ControllerFrame p;p.head=world(head);{rift::sdk::Span measure(rift::sdk::Stage::input);controls(p,t,paused);}
                 if(pausePressed){paused=!paused;pausePressed=false;}
                 bool hold=paused||state!=XR_SESSION_STATE_FOCUSED||!p.tracked;
                 XRDraw draw=update(dt,p,hold);
                 if(!hold)vibrate(draw.pulse);
                 // Sample transforms again after the simulation and shared passes.
                 // Same predicted display time, one action sync and one gameplay update.
-                if constexpr(requires{r.latePose(p);}){
+                if constexpr(requires{r.latePose(rift::sdk::Poses(p));}){
                     if(r.lateEnabled){
+                        rift::sdk::Span measure(rift::sdk::Stage::latePose);
+                        rift::sdk::Poses display(p);
                         XrView latest[2]={{XR_TYPE_VIEW},{XR_TYPE_VIEW}};
                         XrViewState status{XR_TYPE_VIEW_STATE};uint32_t count=0;
                         if(XR_SUCCEEDED(xrLocateViews(session,&locate,&status,2,&count,latest))&&count==2&&
                            (status.viewStateFlags&valid)==valid){
                             views[0]=latest[0];views[1]=latest[1];
                             Frame a=fromPose(views[0].pose),b=fromPose(views[1].pose);
-                            p.head=world(Frame{(a.p+b.p)*.5f,norm(a.x+b.x),norm(a.y+b.y),norm(a.z+b.z)});
+                            display.head=world(Frame{(a.p+b.p)*.5f,norm(a.x+b.x),norm(a.y+b.y),norm(a.z+b.z)});
                         }
                         auto refresh=[&](XrSpace space,Frame& pose){
                             XrSpaceLocation loc{XR_TYPE_SPACE_LOCATION};
@@ -366,9 +367,9 @@ struct VR {
                             if(XR_SUCCEEDED(xrLocateSpace(space,local,t,&loc))&&(loc.locationFlags&bits)==bits)
                                 pose=world(fromPose(loc.pose));
                         };
-                        if(p.tracked)refresh(aimSpace,p.gun);
-                        if(p.offHand)refresh(leftSpace,p.left);
-                        r.latePose(p);
+                        if(p.tracked)refresh(aimSpace,display.right);
+                        if(p.offHand)refresh(leftSpace,display.left);
+                        r.latePose(display);
                     }
                 }
                 Camera cameras[2];
@@ -403,10 +404,12 @@ struct VR {
                     pv[i].pose=v.pose;pv[i].fov=v.fov;pv[i].subImage.swapchain=e.chain;
                     pv[i].subImage.imageRect.extent={int32_t(width),int32_t(height)};
                 }
+                if constexpr(requires{r.completePreview();})r.completePreview();
                 r.timing.end(r.ctx.Get());
                 layer.viewCount=2;layer.views=pv;end.layerCount=1;end.layers=layers;frames++;
             }
         }
+        rift::sdk::Span measure(rift::sdk::Stage::present);
         XR(xrEndFrame(session,&end));
     }
     ~VR(){

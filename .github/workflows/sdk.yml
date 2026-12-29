@@ -1,0 +1,15 @@
+name: Riftline SDK checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  sdk:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: .\build.cmd engine-check
+      - if: hashFiles('games/black-tide/CMakeLists.txt') != ''
+        run: .\build.cmd
+      - run: .\engine\tools\Verify-SDK.ps1
+      - if: hashFiles('games/black-tide/CMakeLists.txt') != ''
+        run: .\rift.cmd test campaign
