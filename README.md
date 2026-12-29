@@ -4,7 +4,11 @@ A C++20 engine for Windows x64 games with native OpenXR, a desktop renderer and 
 
 **[Watch Black Tide gameplay on YouTube](https://youtu.be/u6DBoWiZygs)** · [Engine architecture](engine/README.md) · [OpenXR test harness](engine/harness/README.md) · [MIT license](LICENSE) · [Dependencies](THIRD-PARTY.md)
 
-## New in SDK 1.2.0
+## New in SDK 1.3.0
+
+[Background activity](engine/SDK.md#background-activity) adds deterministic paths and work cycles, visibility checks and civilian reactions. The weather pass uses shared wind and rain intensity for both eyes. Try `rift sdk describe ambient --json`. [Watch the 20-second Black Tide demo](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.9.0/Black-Tide-v0.9.0-City-Life.mp4) to see the same routines drive traffic, robot maintenance and a market evacuation.
+
+## From SDK 1.2.0
 
 [Lighting, physics and offline reference guide](engine/TRANSPORT.md) covers the ten updates, hardware budgets and test commands. The laptop preset keeps a raster path. Native D3D12 can opt into DXR for static shadows, secondary reflections and bounce with `--rtx-ultra`. [The material converter](engine/tools/bake_material.py) writes textured levels of detail. The SDK adds [hit reactions and fabric](engine/include/rift/sdk/dynamics.hpp) and [rigid prop controls](engine/include/rift/sdk/physics.hpp).
 
@@ -18,9 +22,9 @@ The graphics and physics changes are original Riftline implementations. [The For
 
 [Furkan Baytak's Unreal AI system](https://github.com/FurkanBaytak/Unreal-Engine-5.4-EnemyAI-System) informed the patrol and interruption rules. [Blaž Čerpnjak's Unity opponent](https://github.com/blaz-cerpnjak/intelligent-opponent-shooter-game-unity) informed the investigation and lost-contact states. The implementation is original C++ with no imported assets or code from those projects. The five activity priorities and interruptible weapon windup fit a small state machine. [Boost.SML](https://github.com/boost-ext/sml) and [HFSM2](https://github.com/andrew-gresyk/HFSM2) were considered for nested behaviours. Neither is required to build the SDK. [Recast and Detour](https://github.com/recastnavigation/recastnavigation) remain the navigation backend.
 
-## Download SDK 1.2.0
+## Download SDK 1.3.0
 
-**[Download the SDK and OpenXR harness for Windows x64](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.8.0/Riftline-Engine-SDK-1.2.0.zip)** · [Black Tide v0.8.0](https://github.com/jfbobier/riftline-black-tide/releases/tag/v0.8.0) · [SHA-256 checksums](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.8.0/Black-Tide-v0.8.0-SHA256.txt)
+**[Download the SDK and OpenXR harness for Windows x64](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.9.0/Riftline-Engine-SDK-1.3.0.zip)** · [Black Tide v0.9.0](https://github.com/jfbobier/riftline-black-tide/releases/tag/v0.9.0) · [SHA-256 checksums](https://github.com/jfbobier/riftline-black-tide/releases/download/v0.9.0/Black-Tide-v0.9.0-SHA256.txt)
 
 [SDK guide](engine/SDK.md) · [API manifest](engine/Agent/API.json) · [Settings](engine/Agent/CVars.md) · [Test recipes](engine/Agent/Recipes/checks.md)
 
@@ -28,7 +32,7 @@ Run `build.cmd engine-check` and `rift sdk describe physics --json` from the rep
 
 ## Optional DLSS Quality
 
-The native DX12 client now supports [DLSS Super Resolution](engine/DLSS.md) through NVIDIA Streamline. The MIT source includes the integration and headers. The proprietary runtime is an optional separate download. Black Tide v0.8.0 includes a launcher that offers to install that runtime on first use.
+The native DX12 client now supports [DLSS Super Resolution](engine/DLSS.md) through NVIDIA Streamline. The MIT source includes the integration and headers. The proprietary runtime is an optional separate download. Black Tide v0.9.0 includes a launcher that offers to install that runtime on first use.
 
 ## Frame scheduling and native Direct3D 12
 

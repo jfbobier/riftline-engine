@@ -1,4 +1,4 @@
-# Riftline SDK 1.1
+# Riftline SDK 1.3
 
 Riftline exposes a source SDK for x64 MSVC and C++20. Start with [the agent guide](Agent/AGENTS.md), [the public API manifest](Agent/API.json) and [the compiled example](examples/sdk_usage.cpp). No editor or network connection is needed for a build.
 
@@ -58,3 +58,12 @@ Defaults, game preset, user file, command line and live overrides apply in that 
 The OpenXR adapter reserves the left menu button for pause when the action map assigns right B. It otherwise uses B as before. The harness accepts `-Contract path.rift` for a game that supports contracts.
 
 Behaviour::update selects disabled, visible engagement, investigation, patrol or idle in descending priority. The windup event is latched until a shot or interruption. An interrupted shot must signal again before firing. Patrol priorities and animation cues were inspired by [Furkan Baytak's UE5.4 EnemyAI project](https://github.com/FurkanBaytak/Unreal-Engine-5.4-EnemyAI-System). Riftline implements them independently in C++.
+
+## Background activity
+
+[Ambient motion and reactions](include/rift/sdk/ambient.hpp) are independent of the combat entity list. Inspect the module with `rift sdk describe ambient --json`. Set `world.activity=false` or pass `--no-activity` for a comparison in Black Tide.
+
+- Give each `Lane` an origin, end, midpoint offset, travel time, repeat period and fractional phase. Sample once per world time for both eyes. Endpoints should be out of view for opaque objects. `weight` fades emissive effects and is zero between passes.
+- Use `phase` and `window` for coordinated shifts or work loops. They take world time in seconds and do not advance a random stream. `conditions` gives gust velocity and rain intensity. Write the horizontal wind and intensity to `Lighting` before dispatching weather.
+- For a civilian or worker, call `perceives` with a unit gaze direction and a visibility callback. Call `Witness::notice` for a perceived danger or sound. It returns true once per interruption. Repeated evidence extends cover time. Pass the scaled simulation delta, escape distance and speeds to `step`. Use `travel` along a game-authored route and `fear` for pose blending. The game decides which signals count, how to navigate and when to emit audio.
+- Keep witness updates on the simulation thread. Render workers sample the same immutable state. Reset witnesses on level replacement. Check `tests/sdk_checks.cpp` for pause, repeated alerts, return, obstruction and analytic motion cases.

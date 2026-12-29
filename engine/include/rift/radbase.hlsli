@@ -6,6 +6,7 @@ cbuffer RadianceSettings : register(b3){
     uint splitID,splitCount,outputEye,highQuality;
     uint effects,weatherID,sparkCount,dropCount;
     float3 headCentre;float gravity;
+    float3 airflow;float precipitation;
 };
 #if RIFT_PAIR
 #define RIFT_LAYER nointerpolation uint lens:SV_RenderTargetArrayIndex

@@ -18,17 +18,20 @@ void WeatherCS(uint id:SV_DispatchThreadID){
         // Drop columns are anchored to 6 m street sections, not the eyes.
         float3 base=float3(19*particleNoise(4*id)-9.5,0,
             30*particleNoise(4*id+1)-18+floor(headCentre.z/6)*6);
-        float2 uv=rainProject(base).xy*float2(.5,-.5)+.5;
-        float floorHeight=20-22*roofs.SampleLevel(nearestPoint,uv,0);
         float speed=7+4*particleNoise(4*id+2);
         float t=frac(particleNoise(4*id+3)+time*speed/14)*14/speed;
+        // Advect the drop, then query its roof at the displaced position.
+        // Splashes stay anchored after landing. The field is shared by both eyes.
+        base.xz+=airflow.xz*t;
+        float2 uv=rainProject(base).xy*float2(.5,-.5)+.5;
+        float floorHeight=20-22*roofs.SampleLevel(nearestPoint,uv,0);
         float height=12-speed*t;
         float age=(floorHeight-height)/speed;
         if(age<0){
             p.p=base+float3(0,height,0);p.kind=0;p.life=1;
-            p.velocity=float3(.008,.095,0);
+            p.velocity=float3(-airflow.x,speed,-airflow.z)*.013;
         }else if(age<.115&&floorHeight>=-.05&&floorHeight<11.9){
-            p.p=base+float3(0,floorHeight+.012,0);
+            p.p=base+float3(0,floorHeight+.012,0)-airflow*age;
             p.kind=1;p.life=1-age/.115;
         }
         if(any(uv<0)||any(uv>1)||floorHeight>11.95)p.life=0;
@@ -36,7 +39,7 @@ void WeatherCS(uint id:SV_DispatchThreadID){
         p=births[id-dropCount];
         // Burst position, time since birth, initial velocity, ground height.
         float age=p.kind,floorHeight=p.life;
-        float hitTime=(p.velocity.y+sqrt(max(0,p.velocity.y*p.velocity.y+2*gravity*max(0,p.p.y-floorHeight))))/gravity;
+        float hitTime=gravity>.0001?(p.velocity.y+sqrt(max(0,p.velocity.y*p.velocity.y+2*gravity*max(0,p.p.y-floorHeight))))/max(.0001,gravity):1e6;
         p.p+=p.velocity*age;
         p.p.y-=.5*gravity*age*age;
         if(age>=hitTime){
@@ -75,5 +78,5 @@ float4 WeatherPS(Streak p):SV_Target{
     float weight=saturate(1-abs(p.uv.x))*saturate(1-.6*abs(p.uv.y));
     if(kind==1)weight=1-smoothstep(.05,.23,abs(length(p.uv)-.73));
     float3 light=kind==2?float3(6.4,1.92,.29):lerp(float3(.19,.31,.55),float3(.55,.17,.4),act==1?.45:0);
-    return float4(light*weight*p.params.y,0);
+    return float4(light*weight*p.params.y*(kind==2?1:precipitation),0);
 }

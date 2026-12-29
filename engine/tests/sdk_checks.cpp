@@ -13,6 +13,35 @@ int main(){
     };
     check(edgeCount()==1);
     {
+        using namespace ambient;
+        Lane path{{0,0,0},{8,0,0},{0,2,0},4,10,0};
+        auto mid=path.sample(2);
+        check(length(mid.position-V{4,2,0})<1e-5f&&length(mid.velocity-X*2)<1e-5f);
+        check(path.sample(6).weight==0&&length(path.sample(12).position-mid.position)<1e-5f);
+        check(phase(-1,4)==.75f&&window(.5f,0,.2f,.7f,1)==1);
+        int rays=0;
+        auto clear=[&](V,V){++rays;return true;};
+        check(!perceives({},X,-X*3,4,0,clear)&&!perceives({},X,X*8,4,0,clear)&&!rays);
+        check(perceives({},X,X*3,4,0,clear)&&rays==1);
+        check(!perceives({},X,X*3,4,0,[](V,V){return false;}));
+        Witness w;
+        check(w.notice(X,.25f,1)&&!w.notice(Y,.85f,1));
+        w.step(0,1);check(w.delay==.25f&&w.fear==0);
+        w.step(.375f,1,4);check(w.state==Activity::Escape&&w.travel==.5f);
+        w.step(.25f,1,4);check(w.state==Activity::Shelter&&w.travel==1);
+        check(!w.notice(X,.1f,2));w.step(.5f,1);check(w.state==Activity::Shelter);
+        w.step(1.51f,1);w.step(.25f,1,4,1);
+        check(w.state==Activity::Return&&w.travel==.75f&&w.notice(X,.1f,1));
+        w.step(.3f,1);check(w.state==Activity::Shelter);
+        for(int i=0;i<90;i++)w.step(.05f,1);
+        check(w.state==Activity::Work&&w.travel==0&&w.fear==0);
+        for(int i=0;i<120;i++) {
+            auto c=conditions(i*.3f,2);
+            if(c.rain<.43f||c.rain>1.001f)throw std::runtime_error("Weather out of range");
+        }
+        Settings setup;setup.set("world.activity","false","cli");check(!setup.requested.activity);
+    }
+    {
         Settings features;features.set("r.ultra","true","cli");
         Capabilities host;host.known=host.native12=true;
         features.resolve(host);check(!features.effective.ultra);

@@ -20,6 +20,7 @@ std::span<const Setting> variables(){
         {"r.dynamicGI",&Options::gi,false,"Progressive diffuse light probes",0,1,"","","--no-dynamic-gi"},
         {"r.ssr",&Options::reflected,false,"View-space reflection refinement on high presets",0,1,"","","--no-ssr"},
         {"r.volumes",&Options::volumes,false,"Local scattering in fog volumes",0,1,"","","--no-volumes"},
+        {"world.activity",&Options::activity,false,"Background actors, traffic and environmental motion",0,1,"","","--no-activity"},
         {"physics.fabric",&Options::cloth,false,"Simulate nearby flexible surfaces",0,1,"","","--no-fabric"},
         {"r.low",&Options::low,false,"Use laptop render resources",0,1,"","--low"},
         {"r.scale",&Options::scale,false,"Output size relative to recommended OpenXR dimensions",.25,1.4,"ratio","--scale=","","OpenXR"},
@@ -268,6 +269,7 @@ std::span<const Module> modules(){
     static constexpr Module all[]={
         {"input","sdk/input.hpp","frame","main","ActionMap, Buttons, ControllerFrame. Metres in local space, button edges on step zero.","examples/sdk_usage.cpp"},
         {"physics","sdk/physics.hpp","world","single writer","kinetics::World. Seconds and metres. Join step before reads and impulses.","tests/smoke.cpp"},
+        {"ambient","sdk/ambient.hpp","scene","simulation","Lane, Witness, phase, window and conditions. Sample analytic motion on world time and advance witnesses before rendering.","tests/sdk_checks.cpp"},
         {"dynamics","sdk/dynamics.hpp","scene","simulation","Fabric, RecoilPose and kinetics::World rigid props. Join the world job before mutations.","tests/sdk_checks.cpp"},
         {"navigation","sdk/physics.hpp","world","read after build","kinetics::Routes and Walker. Publish avoidance results in source order.","tests/smoke.cpp"},
         {"animation","sdk/physics.hpp","asset","worker","kinetics::Motion. Evaluate a compressed clip into caller-owned transforms.","tests/smoke.cpp"},

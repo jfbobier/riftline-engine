@@ -12,6 +12,7 @@ struct Lighting {
     uint32_t split=0,count=0,slice=0,quality=0;
     uint32_t effects=127,weather=0,sparkCount=0,dropCount=0;
     V observer{};float gravity=9.8f;
+    V wind{};float precipitation=1;
     void secondEye(Camera c,bool reflect){
         float sign=reflect?-1.f:1.f;
         auto transform=[=](V p){return Vec4{{p.x,p.y*sign,p.z},0};};
@@ -28,7 +29,7 @@ struct Lighting {
         }
     }
 };
-static_assert(sizeof(Lighting)==176);
+static_assert(sizeof(Lighting)==192);
 enum Feature:UINT { Area=1,GGX=2,Shadows=4,Sky=8,Particles=16,Occlusion=32,Stereo=64 };
 inline bool layered(gpu::Device* d){
     D3D11_FEATURE_DATA_D3D11_OPTIONS3 opts{};

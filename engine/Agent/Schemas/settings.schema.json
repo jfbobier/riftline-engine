@@ -7,6 +7,7 @@
 "r.dynamicGI":{"type":"boolean","description":"Progressive diffuse light probes","default":true},
 "r.ssr":{"type":"boolean","description":"View-space reflection refinement on high presets","default":true},
 "r.volumes":{"type":"boolean","description":"Local scattering in fog volumes","default":true},
+"world.activity":{"type":"boolean","description":"Background actors, traffic and environmental motion","default":true},
 "physics.fabric":{"type":"boolean","description":"Simulate nearby flexible surfaces","default":true},
 "r.low":{"type":"boolean","description":"Use laptop render resources","default":false},
 "r.scale":{"type":"number","description":"Output size relative to recommended OpenXR dimensions","default":1,"minimum":0.25,"maximum":1.4},

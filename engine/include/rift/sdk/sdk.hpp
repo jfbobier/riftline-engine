@@ -5,6 +5,7 @@
 #include "flight.hpp"
 #include "tactics.hpp"
 #include "dynamics.hpp"
+#include "ambient.hpp"
 
 namespace rift::sdk {
 struct Module {
