@@ -8,10 +8,12 @@ param(
     [ValidateRange(320,4096)] [int] $Width = 1280,
     [ValidateRange(240,4096)] [int] $Height = 1400,
     [ValidateRange(1,75)] [int] $Stop = 1,
+    [string] $Contract,
     [switch] $ExpectStickMotion,
     [switch] $StairTest,
     [switch] $ExerciseActions,
     [switch] $DX12,
+    [switch] $Ultra,
     [switch] $DLSSQuality,
     [switch] $TemporalInputs,
     [switch] $DualPass,
@@ -28,6 +30,10 @@ param(
     [string] $ValidationLayerDirectory = (Join-Path $PSScriptRoot "validation")
 )
 $ErrorActionPreference = 'Stop'
+if ($Ultra) {
+    if ($Low -or $Bridge) {throw 'Ultra requires native DX12 without -Low'}
+    $DX12=$true
+}
 if ($DLSSQuality -or $TemporalInputs) {
     if ($Bridge -or ($DLSSQuality -and $TemporalInputs)) {throw "Choose one native D3D12 upscaling scenario"}
     $DX12=$true
@@ -50,6 +56,12 @@ $start.UseShellExecute = $false
 $start.WorkingDirectory = $run
 $start.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
 $start.Arguments = "--xr-test --native --stop=$Stop"
+if ($Contract) {
+    if ($probe -or $Stop -gt 5) {throw 'Contracts require a game client and a stop between 1 and 5'}
+    $contractFile=(Resolve-Path -LiteralPath $Contract).Path
+    if ($contractFile.Contains('"')) {throw 'Invalid contract path'}
+    $start.Arguments += ' "--contract='+$contractFile+'"'
+}
 if ($probe -and ($Frames -ne 32 -or $Profile -or $Adaptive -or $TemporalInputs -or $DLSSQuality)) {throw "Profiling requires a game client"}
 if ($Profile) {$start.Arguments += " --profile"}
 if ($Adaptive) {$start.Arguments += " --adaptive"}
@@ -60,6 +72,7 @@ if ($Serial) {$start.Arguments += " --serial"}
 if ($Frames -ne 32) {$start.Arguments += " --frames=$Frames"}
 if ($DLSSQuality) {$start.Arguments += " --dlss-quality"}
 if ($TemporalInputs) {$start.Arguments += " --test-temporal-inputs"}
+if ($Ultra) {$start.Arguments += " --rtx-ultra"}
 if ($DX12) {$start.Arguments += " --dx12"}
 if ($DualPass) {$start.Arguments += " --dual-pass"}
 if ($Low) {$start.Arguments += " --low"}
@@ -196,6 +209,7 @@ if ($probe -or ($lines -match 'Radiance flags')) {
     client=[IO.Path]::GetFileName($exe)
     scenario=$scenario
     stop=if (!$probe) {$Stop} else {$null}
+    contract=if ($Contract) {[IO.Path]::GetFileName($Contract)} else {$null}
     deck=$Deck
     graphics=if ($DX12) {'D3D12'} else {'D3D11'}
     backend=if ($native12) {'D3D12'} elseif ($DX12) {'D3D11On12'} else {'D3D11'}

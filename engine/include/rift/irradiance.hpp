@@ -12,7 +12,7 @@ struct Irradiance {
     ComPtr<gpu::Texture3D> data;
     ComPtr<gpu::ShaderResourceView> view;
     struct Sample {V rgb;float density;};
-    struct Volume {vector<Sample> voxels,probes;vector<LocalLight> lamps;};
+    struct Volume {vector<Sample> voxels,probes;vector<LocalLight> lamps;vector<V> reflectance;};
     ComPtr<gpu::Texture3D> sky;
     ComPtr<gpu::ShaderResourceView> visibility;
     void setup(gpu::Device*d){
@@ -115,9 +115,95 @@ struct Irradiance {
             }
             p[x+U*(y+T*z)]={moment/(1.5f+length(moment)),skyWeight/weights};
         }
-        return {std::move(src),std::move(p),std::move(lamps)};
+        return {std::move(src),std::move(p),std::move(lamps),albedo};
+    }
+    // Staggered one-bounce solver. Each 1.6 m probe remembers the first
+    // diffuse surfaces along six axes and a validity weight. Only the local
+    // lamp terms and their visibility must be evaluated as lights move.
+    static constexpr int A=W/4,B=H/4,C=D/4;
+    struct Tap {V p,n,color;};
+    struct Site {V p;Tap taps[6]{};int count=0;};
+    vector<Site> sites;
+    vector<Sample> accumulation;
+    vector<unsigned char> blockers;
+    ComPtr<gpu::Texture3D> bounce;
+    ComPtr<gpu::ShaderResourceView> moving;
+    unsigned phase=0;
+    static int voxel(V p){
+        V q=(p-corner)/cell;
+        if(q.x<0||q.y<0||q.z<0||q.x>=W||q.y>=H||q.z>=D)return -1;
+        return int(q.x)+W*(int(q.y)+H*int(q.z));
+    }
+    float transmittance(V a,V b)const{
+        if(blockers.empty())return 1;
+        int n=min(30,int(length(b-a)/.36f));
+        V step=(b-a)/float(max(n,1));
+        float t=1;
+        for(int i=1;i<n&&t>.05f;++i){
+            int id=voxel(a+step*float(i));if(id>=0)t*=1-.96f*(blockers[id]/255.f);
+        }
+        return t;
+    }
+    void place(const Volume& volume){
+        phase=0;sites.assign(A*B*C,{});accumulation.assign(sites.size(),{});
+        blockers.resize(N);
+        for(int i=0;i<N;++i)blockers[i]=uint8_t(sat(volume.voxels[i].density)*255);
+        for(int i=0;i<A*B*C;++i){
+            Site& q=sites[i];
+            q.p=corner+V{float(i%A)+.5f,float(i/A%B)+.5f,float(i/(A*B))+.5f}*(cell*4);
+            if(blockers[voxel(q.p)]>133)continue;
+            for(auto dir:{X,-X,Y,-Y,Z,-Z})for(int j=1;j<=7;++j){
+                V point=q.p+dir*(cell*j);int k=voxel(point);
+                if(k<0)break;
+                if(blockers[k]<40)continue;
+                V color=volume.reflectance.empty()?V{.4f,.4f,.4f}:volume.reflectance[k];
+                q.taps[q.count++]={point-dir*.36f,-dir,(color+V{.17f,.17f,.17f})/(1+.24f*j)};
+                break;
+            }
+        }
+    }
+    void relight(const LightGrid& grid,V eye,int period){
+        if(sites.empty())return;
+        unsigned stride=phase?unsigned(max(1,period)):1;
+        for(unsigned i=phase%stride;i<sites.size();i+=stride){
+            auto& q=sites[i];
+            if(!q.count)continue;
+            V total{};
+            if(length(q.p-eye)<(period>=7?14.f:24.f)){
+                for(int k=0;k<q.count;++k){
+                    auto& tap=q.taps[k];V light{};
+                    V bin=(tap.p-LightGrid::origin)/LightGrid::step;
+                    if(bin.x<0||bin.x>=LightGrid::W||bin.y<0||bin.y>=LightGrid::H||bin.z<0||bin.z>=LightGrid::D)continue;
+                    auto& cl=grid.cells[int(bin.x)+LightGrid::W*(int(bin.y)+LightGrid::H*int(bin.z))];
+                    for(auto idx:cl.lights){
+                        if(!idx)break;
+                        auto& src=grid.lights[idx-1];if(src.priority<1.9f)continue;
+                        V v=src.p-tap.p;float r=length(v);
+                        if(r>=src.radius||r<.01f)continue;
+                        float f=sat(dot(tap.n,v)/r)*sat(1-r/src.radius);
+                        if(f>.02f)light+=src.rgb*(f*transmittance(tap.p,src.p)/(.76f+r*r));
+                    }
+                    total+=V{light.x*tap.color.x,light.y*tap.color.y,light.z*tap.color.z};
+                }
+            }
+            auto& old=accumulation[i];
+            old.rgb=lerp(old.rgb,total*.34f,phase?.54f:1.f);
+            old.density=1;
+        }
+        ++phase;
+    }
+    void uploadBounce(gpu::Device*d,gpu::DeviceContext*c){
+        if(accumulation.empty())return;
+        if(!bounce){
+            D3D11_TEXTURE3D_DESC t{};t.Width=A;t.Height=B;t.Depth=C;t.MipLevels=1;
+            t.Format=DXGI_FORMAT_R32G32B32A32_FLOAT;t.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+            HR(d->CreateTexture3D(&t,nullptr,&bounce));
+            HR(d->CreateShaderResourceView(bounce.Get(),nullptr,&moving));
+        }
+        c->UpdateSubresource(bounce.Get(),0,nullptr,accumulation.data(),A*sizeof(Sample),A*B*sizeof(Sample));
     }
     void upload(gpu::DeviceContext*ctx,const Volume& volume){
+        place(volume);
         ctx->UpdateSubresource(data.Get(),0,nullptr,volume.voxels.data(),W*sizeof(Sample),W*H*sizeof(Sample));
         ctx->UpdateSubresource(sky.Get(),0,nullptr,volume.probes.data(),W/2*sizeof(Sample),W*H/4*sizeof(Sample));
     }

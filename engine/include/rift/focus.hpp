@@ -169,6 +169,32 @@ struct LightGrid {
             rank[j]=score;ids[j]=uint32_t(lights.size());
         });
     }
+    // Rank before applying the global limit. Power, solid angle, occlusion
+    // and hysteresis are shared between views. Preserve stable IDs at ties.
+    struct Entry{LocalLight lamp;float weight;};
+    vector<Entry> candidates;
+    vector<V> retained;
+    template<class Visibility>
+    void choose(V eye,const vector<LocalLight>& input,Visibility&& visibility){
+        candidates.clear();clear();
+        for(auto& lamp:input){
+            if(lamp.radius<=0)continue;
+            V v=lamp.p-eye;
+            float area=1+4*length(cross(lamp.halfU,lamp.halfV));
+            float power=dot(lamp.rgb,{.24f,.68f,.08f})*area;
+            float score=lamp.priority*power*lamp.radius/(4+dot(v,v));
+            if(lamp.priority>1.9f)score*=2.5f;
+            if(visibility(eye,lamp.p)<.5f)score*=.31f;
+            for(auto q:retained)if(dot(q-lamp.p,q-lamp.p)<.0064f){score*=1.14f;break;}
+            candidates.push_back({lamp,score});
+        }
+        std::stable_sort(candidates.begin(),candidates.end(),[](const Entry&a,const Entry&b){return a.weight>b.weight;});
+        retained.clear();
+        for(auto& v:candidates){
+            if(lights.size()>=limit)break;
+            add(v.lamp);retained.push_back(v.lamp.p);
+        }
+    }
     void project(const Impacts& decals){
         for(size_t n=0;n<decals.marks.size();n++){
             auto& mark=decals.marks[n];

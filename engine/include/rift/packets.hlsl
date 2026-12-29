@@ -11,6 +11,7 @@ struct Packet {Bounds box;uint start,count,mid,midCount,farBase,farCount;float r
 StructuredBuffer<Bounds> parents:register(t0);
 StructuredBuffer<Packet> leaves:register(t1);
 Texture2DArray<float> tiles:register(t2);
+Texture2DArray<float> coarse:register(t5);
 Texture2DArray<float> depthIn:register(t3);
 RWTexture2DArray<float> farthest:register(u2);
 RWByteAddressBuffer indices:register(u0);
@@ -24,6 +25,17 @@ void Reduce(uint3 g:SV_GroupID,uint3 at:SV_DispatchThreadID,uint lane:SV_GroupIn
     InterlockedMax(maximum,asuint(z));
     GroupMemoryBarrierWithGroupSync();
     if(!lane)farthest[g]=asfloat(maximum);
+}
+// Build the next level without atomics. Padding is always visible.
+[numthreads(8,8,1)]
+void Reduce32(uint3 p:SV_DispatchThreadID){
+    if(p.x*4>=tileW||p.y*4>=tileH)return;
+    float z=0;
+    [unroll]for(uint y=0;y<4;y++)[unroll]for(uint x=0;x<4;x++){
+        uint2 q=p.xy*4+uint2(x,y);
+        z=max(z,q.x>=tileW||q.y>=tileH?1:tiles.Load(int4(q,p.z,0)));
+    }
+    farthest[p]=z;
 }
 bool visible(Bounds b,uint view,bool test,inout float distanceZ){
     Lens cam=lens[view];
@@ -44,10 +56,12 @@ bool visible(Bounds b,uint view,bool test,inout float distanceZ){
     float2 high=(max(big/nearZ,big/farZ)-lo)/(hi-lo);
     int2 start=int2(max(0,floor((float2(low.x,1-high.y)*float2(width,height)-1)/8)));
     int2 last=min(int2(tileW,tileH)-1,int2(floor((float2(high.x,1-low.y)*float2(width,height)+1)/8)));
-    if(any(last<start)||any(last-start>6))return true;
+    if(any(last<start))return true;
+    bool large=any(last-start>6);
+    if(large){last>>=2;start>>=2;if(any(last-start>8))return true;}
     float limit=(nearZ-.045)*(210/(210-.045))/nearZ-.000015;
     [loop]for(int y=start.y;y<=last.y;y++)
-    [loop]for(int x=start.x;x<=last.x;x++)if(tiles.Load(int4(x,y,view,0))>=limit)return true;
+    [loop]for(int x=start.x;x<=last.x;x++)if((large?coarse.Load(int4(x,y,view,0)):tiles.Load(int4(x,y,view,0)))>=limit)return true;
     return false;
 }
 groupshared uint parentVisible[2];
@@ -57,8 +71,8 @@ void Classify(uint id:SV_DispatchThreadID,uint lane:SV_GroupIndex){
         float d=1e9;bool keep=false;
         if(id<packets){
             Bounds box=parents[id/16];
-            keep=visible(box,0,false,d);
-            if(eyes==2)keep=visible(box,1,false,d)||keep;
+            keep=visible(box,0,useDepth!=0,d);
+            if(eyes==2)keep=visible(box,1,useDepth!=0,d)||keep;
         }
         parentVisible[lane/16]=keep?1:0;
     }

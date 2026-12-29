@@ -8,6 +8,7 @@ namespace rift::sdk {
 struct Options {
     bool parallel=true,latePose=true,shadowCache=true,culling=true,hlod=true,asyncCompute=true;
     bool vrs=true,stereo=true,adaptive=true,weather=true,ao=true,area=true,ggx=true,sky=true;
+    bool ultra=false,gi=true,reflected=true,volumes=true,cloth=true;
     bool low=false,music=true,voices=true;
     int maxStepHz=120,cascades=0,reflectionQuality=0;
     float targetHz=100,scale=1,decisionHz=0,distantHz=0,steerHz=12.5f;
@@ -37,7 +38,7 @@ struct Capabilities {
     bool desktopVrs=false,implicitAdaptive=false;
     std::string backend="unknown";
     float defaultScale=1;
-    bool temporalInputs=false;
+    bool temporalInputs=false,inlineRays=false;
 };
 class Settings {
     std::map<std::string,std::string> sources;

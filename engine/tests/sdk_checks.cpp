@@ -12,6 +12,77 @@ int main(){
         throw std::runtime_error("Expected "+std::string(reason));
     };
     check(edgeCount()==1);
+    {
+        Settings features;features.set("r.ultra","true","cli");
+        Capabilities host;host.known=host.native12=true;
+        features.resolve(host);check(!features.effective.ultra);
+        host.inlineRays=true;features.resolve(host);check(features.effective.ultra);
+        features.set("r.low","true","cli");features.resolve(host);
+        check(!features.effective.ultra&&!features.effective.reflected);
+        Fabric sheet;sheet.reset({},X,-Y,6,7);
+        sheet.impulse(-Y,Z*2,.45f);
+        for(int n=0;n<18;n++)sheet.advance(.012f,-Y*9,Z,4,[](V p){return p;});
+        check(length(sheet.nodes[0].p)==0&&sheet.nodes[36].p.z>.02f);
+        check(std::abs(length(sheet.nodes[36].p-sheet.nodes[30].p)-1/6.f)<.03f);
+        RecoilPose response;response.hit({.35f,-.5f,0},Z*3);response.advance(.04f);
+        check(length(response.angle)>.02f&&response.leg>0);
+        for(int n=0;n<90;n++)response.advance(.02f);
+        check(length(response.angle)<.01f&&response.leg<.01f);
+        auto scene=kinetics::makeWorld({},false);scene->gravity({});
+        auto id=scene->prop({0,2,0},{.25f,.25f,.25f},2);
+        scene->kick(id,{0,2.06f,0},X*2);
+        kinetics::PropPose pose;
+        for(int n=0;n<45;++n)scene->step(1/90.f);
+        check(scene->pose(id,pose)&&pose.pose.p.x>.9f&&std::abs(pose.pose.p.y-2)<.001f);
+        scene->gravity(-Y*9.81f);scene->step(.08f);check(scene->pose(id,pose)&&pose.velocity.y<-.5f);
+        auto press=scene->prop({4,1,0},{.4f,.2f,.3f},2,true);
+        scene->drive(press,{4,.7f,0},1.f/90);scene->step(1.f/90);
+        check(scene->pose(press,pose)&&std::abs(pose.pose.p.y-.7f)<.01f);
+        scene->retire(id);check(!scene->pose(id,pose));
+    }
+    {
+        using namespace tactics;
+        Behaviour guard;
+        check(guard.update(.1f,false,false,false,true)&&guard.current==Activity::patrol);
+        check(guard.update(.1f,false,true,true,true)&&guard.current==Activity::engage);
+        float ready=.05f;
+        check(guard.windup(ready,.7f)&&ready==.7f&&!guard.windup(ready,.7f));
+        check(guard.update(.1f,true,true,true,true)&&!guard.aiming&&!guard.windup(ready,.7f));
+        check(guard.update(.1f,false,false,true,true)&&guard.current==Activity::investigate);
+        Contact contact;
+        Member team[3]{};Order orders[3]{};
+        team[0].point={0,0,8};team[1].point={-2,0,8};team[2].point={2,0,8};
+        team[0].sees=true;
+        coordinate(contact,team,orders);check(orders[0].task==Task::hold);
+        contact.see({});contact.elapse(.1f);contact.see({.1f,0,0});
+        coordinate(contact,team,orders);
+        check(orders[0].task==Task::support&&orders[1].task==Task::flankLeft&&orders[2].task==Task::flankRight);
+        team[1].health=.1f;coordinate(contact,team,orders);check(orders[1].task==Task::withdraw);
+        team[0].sees=false;contact.elapse(.1f);contact.hear(X*9);
+        coordinate(contact,team,orders);
+        check(orders[0].task==Task::search&&orders[0].goal.x<.2f);
+        contact.elapse(6);check(!contact.known());contact.hear(Z);check(contact.known()&&!contact.visual);
+        check(obstructs({},Z*9,Z*4,.3f)&&!obstructs({},Z*9,Z*10,.3f));
+        Cover cover;cover.consider(X,{},Z,false,true);check(!cover);
+        cover.consider(Z*2,{},Z,true,true);check(cover&&cover.position.z==2);
+    }
+    {
+        flight::Body b;flight::Input in;
+        bool touching=false;
+        auto step=[&]{return b.step(.01f,in,{},[&](size_t,V){return touching;},[](V p){return p.x<=0;});};
+        in.hands[0]={{},-Z,true,false,true};
+        check(step().z<0);
+        in.hands[0].thrust=false;float speed=b.velocity.z;
+        check(step().z<0&&b.velocity.z==speed);
+        in.boost=true;step();check(b.boosted);step();check(!b.boosted);
+        in.hands[0].grip=true;step();check(!b.held());
+        touching=true;step();check(b.held()&&length(b.velocity)==0);
+        in.hands[0].local.x=.03f;check(step().x<-.02f);
+        in.hands[0].tracked=false;step();check(!b.held());
+        b.velocity={2,0,-1};auto moved=step();check(moved.x==0&&moved.z<0&&b.velocity.x==0);
+        in.hands[1]={{},Y,true,false,true};check(step().y>0);
+        b.stop();check(!b.held()&&length(b.velocity)==0);
+    }
     ControllerFrame frame;frame.buttons.sample(0,true,true);
     Poses shown(frame);shown.right.p.x=1;
     check(frame.right.p.x==0&&frame.buttons.pressed[0]);

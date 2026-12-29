@@ -1,4 +1,4 @@
-# Riftline SDK 1.0
+# Riftline SDK 1.1
 
 Riftline exposes a source SDK for x64 MSVC and C++20. Start with [the agent guide](Agent/AGENTS.md), [the public API manifest](Agent/API.json) and [the compiled example](examples/sdk_usage.cpp). No editor or network connection is needed for a build.
 
@@ -48,3 +48,13 @@ The [registry](src/sdk.cpp) generates [the CVar table](Agent/CVars.md), [a comme
 Defaults, game preset, user file, command line and live overrides apply in that order. Restart-only values are forbidden in the live file. Changing a startup value during reload rejects the transaction. Call `Settings::commit` at a frame boundary. The hot loop reads the typed options snapshot. Device-free queries show `probed=false`. Only a live report can confirm hardware support. Inspect requested, effective, source and reason before accepting a benchmark. A target of 100 Hz allocates 9 ms for adaptive rendering and leaves headset refresh unchanged.
 
 `Trace` records inclusive CPU wall times in milliseconds. Simulation contains substep spans. The physics column measures dispatch on the owning thread and join includes any wait. CPU wall time includes runtime waits. Geometry can run once for a stereo pair or once per eye. GPU times come from delayed hardware queries, so the final frames can lack samples. Join CSVs on frame number. Use [the test recipes](Agent/Recipes/checks.md) for reproducible checks.
+
+## Squad coordination and zero gravity
+
+`sdk/tactics.hpp` exposes a per-team Contact. Feed sightings, approximate sounds and elapsed world time. When gathering team snapshots, keep stable member order. Call coordinate before dispatching individual jobs. Apply the resulting orders against the game's navigation and cover queries. Cover::consider ranks hidden positions with a preference for a nearby firing lane. obstructs tests whether an ally lies along a shot. Never write contact memory from a worker.
+
+`sdk/flight.hpp` integrates velocity in metres per second. Pass tracking-space hand positions, world-oriented thrust vectors and held input to Body::step once per simulation substep. The first callback tests a hand against gameplay geometry. The second accepts or rejects a proposed displacement from the beginning of this step. Apply the returned displacement once to the tracking origin. Acquiring a grip arrests motion and moving that hand pulls the body in the opposite direction. Losing tracking releases that grip. A boost uses a rising edge and a cooldown. Pause simulation when the headset is unfocused. Use stop before teleporting.
+
+The OpenXR adapter reserves the left menu button for pause when the action map assigns right B. It otherwise uses B as before. The harness accepts `-Contract path.rift` for a game that supports contracts.
+
+Behaviour::update selects disabled, visible engagement, investigation, patrol or idle in descending priority. The windup event is latched until a shot or interruption. An interrupted shot must signal again before firing. Patrol priorities and animation cues were inspired by [Furkan Baytak's UE5.4 EnemyAI project](https://github.com/FurkanBaytak/Unreal-Engine-5.4-EnemyAI-System). Riftline implements them independently in C++.

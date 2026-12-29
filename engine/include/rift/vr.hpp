@@ -40,6 +40,7 @@ struct VR {
     XrAction aim{},leftAim{},walk{},turn{},pulse{},recenter{},pauseAction{};
     XrAction buttons[rift::sdk::actionLimit]{};
     rift::sdk::ActionMap actionMap{};
+    int pauseSide=1;
     bool pausePressed=false,turnHeld=false;
     XrPath hand[2]{};
     struct Eye {
@@ -115,8 +116,13 @@ struct VR {
         action(turn,XR_ACTION_TYPE_VECTOR2F_INPUT,"turn",1);
         action(pulse,XR_ACTION_TYPE_VIBRATION_OUTPUT,"recoil",1);
         action(recenter,XR_ACTION_TYPE_BOOLEAN_INPUT,"recenter",0);
-        action(pauseAction,XR_ACTION_TYPE_BOOLEAN_INPUT,"pause",1);
         actionMap.validate();
+        // The action, suggested path and poll must agree on the subaction hand.
+        bool usesB=std::any_of(actionMap.buttons.begin(),actionMap.buttons.end(),[](auto& a){
+            return a.hand==rift::sdk::Hand::right&&a.control==rift::sdk::Control::secondary;
+        });
+        pauseSide=usesB?0:1;
+        action(pauseAction,XR_ACTION_TYPE_BOOLEAN_INPUT,"pause",pauseSide);
         for(size_t i=0;i<actionMap.buttons.size();++i){
             auto a=actionMap.buttons[i];
             action(buttons[i],XR_ACTION_TYPE_BOOLEAN_INPUT,string(a.name).c_str(),int(a.hand));
@@ -138,7 +144,7 @@ struct VR {
             }
             if(profile.touch){
                 pairs.push_back({recenter,path(l+"/input/x/click")});
-                pairs.push_back({pauseAction,path(r+"/input/b/click")});
+                pairs.push_back({pauseAction,path(pauseSide==0?l+"/input/menu/click":r+"/input/b/click")});
             }
             XrInteractionProfileSuggestedBinding b{XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
             b.interactionProfile=path("/interaction_profiles/"+profileName);
@@ -256,7 +262,7 @@ struct VR {
             XR(xrGetActionStateBoolean(session,&get,&b));return b.isActive&&b.currentState&&(!edge||b.changedSinceLastSync);
         };
         if(pressed(recenter,0,true))center=true;
-        if(pressed(pauseAction,1,true))pausePressed=true;
+        if(pressed(pauseAction,pauseSide,true))pausePressed=true;
         for(size_t i=0;i<actionMap.buttons.size();++i){
             auto binding=actionMap.buttons[i];
             XrActionStateGetInfo query{XR_TYPE_ACTION_STATE_GET_INFO};

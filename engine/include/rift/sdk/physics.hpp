@@ -12,9 +12,18 @@ struct Walker{V p,velocity,preferred,result;};
 void avoid(vector<Walker>&);
 struct Debris {Frame pose;V size;int type;};
 struct BodyPose { Frame bones[16]; };
+struct Strike {V point{},delta{};};
+struct PropPose {Frame pose;V velocity{};};
 struct World {
     virtual ~World()=default;
-    virtual int fall(Frame base,V force,bool synthetic)=0;
+    virtual int fall(Frame base,V force,bool synthetic,Strike strike={})=0;
+    // Mutate only after the physics job joins. Handles expire with this world.
+    virtual void gravity(V acceleration)=0;
+    virtual int prop(V centre,V size,float kilograms,bool kinematic=false)=0;
+    virtual bool pose(int id,PropPose& out)const=0;
+    virtual void drive(int id,V target,float seconds)=0;
+    virtual void kick(int id,V point,V deltaVelocity)=0;
+    virtual void retire(int id)=0;
     virtual bool read(int id,BodyPose& result)const=0;
     virtual void burst(V at,V velocity,int count,int kind)=0;
     virtual void step(float seconds)=0;

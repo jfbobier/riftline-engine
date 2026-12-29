@@ -16,6 +16,11 @@ std::span<const Setting> variables(){
         {"ai.decisionHz",&Options::decisionHz,true,"NPC decision rate, zero preserves authored timing",0,30,"Hz"},
         {"ai.distantHz",&Options::distantHz,true,"Decision rate beyond 18 metres, zero inherits",0,15,"Hz"},
         {"ai.steerHz",&Options::steerHz,true,"Crowd steering rate",1,60,"Hz"},
+        {"r.ultra",&Options::ultra,false,"Hardware ray queries for static shadows, reflection misses and bounce",0,1,"","--rtx-ultra","","D3D12 DXR 1.1 and Shader Model 6.5"},
+        {"r.dynamicGI",&Options::gi,false,"Progressive diffuse light probes",0,1,"","","--no-dynamic-gi"},
+        {"r.ssr",&Options::reflected,false,"View-space reflection refinement on high presets",0,1,"","","--no-ssr"},
+        {"r.volumes",&Options::volumes,false,"Local scattering in fog volumes",0,1,"","","--no-volumes"},
+        {"physics.fabric",&Options::cloth,false,"Simulate nearby flexible surfaces",0,1,"","","--no-fabric"},
         {"r.low",&Options::low,false,"Use laptop render resources",0,1,"","--low"},
         {"r.scale",&Options::scale,false,"Output size relative to recommended OpenXR dimensions",.25,1.4,"ratio","--scale=","","OpenXR"},
         {"r.targetHz",&Options::targetHz,true,"Adaptive renderer target, leaves 10 percent headroom",45,180,"Hz","--target-hz="},
@@ -173,7 +178,12 @@ void Settings::resolve(Capabilities caps){
     if(!o.culling)disable("r.hlod",o.hlod,"culling-disabled");
     if(!o.cascades)o.cascades=o.low?2:3;
     if(!o.reflectionQuality)o.reflectionQuality=o.low?1:2;
+    if(o.low){
+        disable("r.ultra",o.ultra,"laptop");
+        disable("r.ssr",o.reflected,"laptop");
+    }
     if(!caps.known)return;
+    if(!caps.native12||!caps.inlineRays)disable("r.ultra",o.ultra,"requires-dxr-1.1-sm6.5");
     if(!supplied("r.scale")&&caps.xr)o.scale=caps.defaultScale;
     if(caps.temporalInputs){
         disable("r.vrs",o.vrs,"temporal-test");
@@ -231,7 +241,7 @@ string Settings::capabilities()const{
     std::ostringstream s;
     s<<std::boolalpha<<"{\"schemaVersion\":"<<schemaVersion<<",\"sdk\":"<<quote(version)
      <<",\"runtime\":{\"probed\":"<<h.known<<",\"backend\":"<<quote(h.backend);
-    if(h.known)s<<",\"openxr\":"<<h.xr<<",\"native12\":"<<h.native12<<",\"tier2\":"<<h.tier2
+    if(h.known)s<<",\"openxr\":"<<h.xr<<",\"native12\":"<<h.native12<<",\"tier2\":"<<h.tier2<<",\"inlineRays\":"<<h.inlineRays
                 <<",\"layered\":"<<h.layered<<",\"dlssActive\":"<<h.dlss;
     s<<"},\"settings\":"<<json()<<'}';return s.str();
 }
@@ -258,8 +268,11 @@ std::span<const Module> modules(){
     static constexpr Module all[]={
         {"input","sdk/input.hpp","frame","main","ActionMap, Buttons, ControllerFrame. Metres in local space, button edges on step zero.","examples/sdk_usage.cpp"},
         {"physics","sdk/physics.hpp","world","single writer","kinetics::World. Seconds and metres. Join step before reads and impulses.","tests/smoke.cpp"},
+        {"dynamics","sdk/dynamics.hpp","scene","simulation","Fabric, RecoilPose and kinetics::World rigid props. Join the world job before mutations.","tests/sdk_checks.cpp"},
         {"navigation","sdk/physics.hpp","world","read after build","kinetics::Routes and Walker. Publish avoidance results in source order.","tests/smoke.cpp"},
         {"animation","sdk/physics.hpp","asset","worker","kinetics::Motion. Evaluate a compressed clip into caller-owned transforms.","tests/smoke.cpp"},
+        {"tactics","sdk/tactics.hpp","squad","simulation","Contact, Member, Order, Cover. Update perception on world time. Assign support and flanking roles before dispatch.","tests/sdk_checks.cpp"},
+        {"flight","sdk/flight.hpp","actor","simulation","Body and HandInput. Metres and seconds. Test hand contact and validate cumulative displacement before moving the origin.","tests/sdk_checks.cpp"},
         {"gameplay","sdk/runtime.hpp","game","main","Entity, Cadence, Steps, Tick and Phase. Simulation and scaled world seconds.","examples/sdk_usage.cpp"},
         {"world","sdk/runtime.hpp","world","main","WorldServices and Asset<T>. Join jobs before clearing world services. Keep snapshots until frame completion.","tests/sdk_checks.cpp"},
         {"jobs","sdk/jobs.hpp","process","main","rift::Jobs, Group, fork and run. Join before consumption or scope exit.","tests/sdk_checks.cpp"},

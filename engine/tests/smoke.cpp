@@ -12,6 +12,8 @@
 #include "packet_gpu.hpp"
 #include "timing.hpp"
 #include "temporal.hpp"
+#include "transport.hpp"
+#include "coated.hpp"
 // Simulate a driver update with a different identity while keeping the
 // executable and shader constant. No GPU or installed driver is changed.
 int cacheTest(){
@@ -75,6 +77,23 @@ int main(){
     if(int status=checkTemporal())return status;
     if(int status=cacheTest())return status;
     if(int status=checkFocus())return status;
+    {
+        rift::LightGrid grid;
+        vector<rift::LocalLight> pool(320,{{0,1,-37},2,{.1f,.1f,.1f},1});
+        pool.push_back({{0,.7f,0},6,{15,2,1},2});
+        grid.choose({},pool,[](V,V){return 1;});
+        if(grid.lights.size()!=256||grid.lights.front().rgb.x<14)return 98;
+        rift::Irradiance field;rift::Irradiance::Volume input;
+        input.voxels.resize(field.N);
+        for(int i=0;i<field.N;++i)if(i/field.W%field.H==1)input.voxels[i].density=1;
+        field.place(input);field.relight(grid,{},3);
+        float power=0;for(auto& s:field.accumulation)power+=length(s.rgb);
+        if(!(power>.001f))return 99;
+        grid.clear();for(int i=0;i<50;i++)field.relight(grid,{},3);
+        float after=0;for(auto& s:field.accumulation)after+=length(s.rgb);
+        if(after>power*.02f)return 100;
+        std::cout<<"PASS priority overflow, one-bounce probe response and decay\\n";
+    }
     rift::FrameBudget budget;budget.enabled=true;
     for(int i=0;i<400;i++)budget.sample(19);
     if(budget.scaled(1600)!=1000)return 91;

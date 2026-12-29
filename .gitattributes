@@ -14,3 +14,7 @@
 engine/vendor/** linguist-vendored
 *.exe binary
 engine/harness/validation/** linguist-vendored
+*.dxil binary
+*.rmesh binary
+*.rmat binary
+*.btm binary

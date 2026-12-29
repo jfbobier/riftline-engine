@@ -2,6 +2,9 @@
 #pragma once
 #include "settings.hpp"
 #include "jobs.hpp"
+#include "flight.hpp"
+#include "tactics.hpp"
+#include "dynamics.hpp"
 
 namespace rift::sdk {
 struct Module {

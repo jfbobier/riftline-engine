@@ -55,7 +55,7 @@ function Invoke-Stereo($parameters,$label) {
 }
 try {
     if (!$verb -or $verb -eq '--help') {
-        Write-Result @{sdk=@('describe','list-cvars','schedule','capabilities','schema','generate');game=$hasGame;verbs=@('level validate','test','profile','capture','tune')}
+        Write-Result @{sdk=@('describe','list-cvars','schedule','capabilities','schema','generate');game=$hasGame;verbs=@('level validate','reference','test','profile','capture','tune')}
         exit 0
     }
     if ($verb -eq 'sdk' -and (!$hasGame -or $subject -eq 'generate')) {
@@ -67,7 +67,7 @@ try {
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
     $forward=@()
     foreach ($a in $cli) {
-        if ($a -match '^--(config|live|arsenal)=(.+)$') {
+        if ($a -match '^--(config|live|arsenal|contract)=(.+)$') {
             $forward+="--$($Matches[1])=$((Resolve-Path -LiteralPath $Matches[2]).Path)"
         } elseif ($a -like '--output=*') {throw 'The runner owns the output path'}
         else {$forward+=$a}
@@ -80,6 +80,36 @@ try {
         exit $status
     }
     $options=@($forward|Where-Object {$_ -like '--*' -and $_ -ne '--json'})
+    if ($verb -eq 'reference') {
+        $backend='auto'
+        $samples=32
+        $width=384
+        $launch=@('--capture','--reference')
+        foreach ($opt in $options) {
+            switch -Regex ($opt) {
+                '^--backend=(auto|export|falcor|cpu)$' {$backend=$Matches[1]}
+                '^--samples=(\d+)$' {$samples=[int]$Matches[1]}
+                '^--width=(\d+)$' {$width=[int]$Matches[1]}
+                '^--(low|dx12|rtx-ultra|no-volumes|no-ssr|no-dynamic-gi|contract=.+|stop=\d+|set=.+)$' {$launch+=$opt}
+                default {throw "Unknown reference option $opt"}
+            }
+        }
+        $status=Invoke-Client $launch
+        if ($status -or !(Test-Path "$directory\raster.bmp")) {throw "Reference capture failed in $directory"}
+        if ($env:RIFT_REFERENCE_PYTHON) {
+            & $env:RIFT_REFERENCE_PYTHON "$PSScriptRoot\reference.py" $directory --backend $backend --samples $samples --width $width
+        } else {
+            Push-Location $root
+            try {
+                $folder='agent-output/'+(Split-Path $directory -Leaf)
+                & wsl.exe -d Arch --exec bash -c 'exec "$HOME/.cache/rift-reference/bin/python" engine/tools/reference.py "$@"' rift $folder --backend $backend --samples $samples --width $width
+            } finally {Pop-Location}
+        }
+        $status=$LASTEXITCODE
+        if (!(Test-Path "$directory\comparison.json")) {throw "Reference backend failed in $directory"}
+        Write-Result @{ok=($status -eq 0);artifacts=$directory;comparison=(Get-Content "$directory\comparison.json" -Raw|ConvertFrom-Json)}
+        exit $status
+    }
     if ($verb -eq 'level' -or ($verb -eq 'test' -and $subject -in @('campaign','lighting'))) {
         if ($verb -eq 'level') {
             if ($subject -ne 'validate') {throw 'Use level validate [path.rift]'}
@@ -108,11 +138,13 @@ try {
         switch -Regex ($a) {
             '^--(mission|stop)=(\d+)$' {$params.Stop=[int]$Matches[2]}
             '^--(frames|width|height)=(\d+)$' {$params[$Matches[1]]=[int]$Matches[2]}
+            '^--contract=(.+)$' {$params.Contract=$Matches[1]}
             '^--set=(.+)$' {$params.Settings+=$Matches[1]}
             '^--(dx12|low|serial|adaptive|bridge)$' {$params[$Matches[1]]=$true}
             '^--dual-pass$' {$params.DualPass=$true}
             '^--no-late$' {$params.Settings+='xr.latePose=false'}
             '^--no-vrs$' {$params.NoVRS=$true}
+            '^--rtx-ultra$' {$params.Ultra=$true}
             '^--dlss-quality$' {$params.DLSSQuality=$true}
             '^--actions$' {$params.ExerciseActions=$true}
             '^--stereo$' {}

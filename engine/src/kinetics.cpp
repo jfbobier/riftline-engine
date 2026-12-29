@@ -47,6 +47,8 @@ struct Scene final:World {
     j::PhysicsSystem physics;
     j::BodyInterface &bodies;
     vector<j::BodyID> walls;
+    struct Prop {int key; j::BodyID body;float kg;bool driven;};
+    vector<Prop> props;
     vector<Puppet> actors;
     vector<Fragment> debris;
     Rng random;
@@ -58,10 +60,16 @@ struct Scene final:World {
         for(auto &w:shapes)walls.push_back(box(w.center,w.size,j::Quat::sIdentity(),0,{}));
         physics.OptimizeBroadPhase();
     }
-    j::BodyID box(V center,V size,j::Quat rotation,int layer,V velocity){
+    j::BodyID box(V center,V size,j::Quat rotation,int layer,V velocity,float mass=0,bool driven=false){
         V half={max(.013f,size.x*.5f),max(.013f,size.y*.5f),max(.013f,size.z*.5f)};
         j::BodyCreationSettings cfg(new j::BoxShape(vec(half),min({.023f,half.x*.65f,half.y*.65f,half.z*.65f})),
             vec(center),rotation,layer?j::EMotionType::Dynamic:j::EMotionType::Static,j::ObjectLayer(layer));
+        if(driven)cfg.mMotionType=j::EMotionType::Kinematic;
+        else if(mass>0){
+            cfg.mOverrideMassProperties=j::EOverrideMassProperties::CalculateInertia;
+            cfg.mMassPropertiesOverride.mMass=mass;
+            cfg.mMotionQuality=j::EMotionQuality::LinearCast;
+        }
         cfg.mLinearVelocity=vec(velocity);
         cfg.mFriction=layer==1?.68f:.53f;cfg.mRestitution=layer==2?.47f:.034f;
         cfg.mAngularDamping=.43f;
@@ -79,9 +87,45 @@ struct Scene final:World {
     ~Scene(){
         for(auto& a:actors)release(a);
         for(auto& b:debris)remove(b.id);
+        for(auto& p:props)remove(p.body);
         for(auto id:walls)remove(id);
     }
-    int fall(Frame base,V velocity,bool bot)override{
+    void gravity(V acceleration)override{
+        physics.SetGravity(vec(acceleration));
+        for(auto& p:props)if(!p.driven)bodies.ActivateBody(p.body);
+        for(auto& b:debris)bodies.ActivateBody(b.id);
+        for(auto& a:actors)for(auto& b:a.limb)bodies.ActivateBody(b.id);
+    }
+    int prop(V centre,V size,float kg,bool driven)override{
+        if(props.size()>=96||!(kg>0)||size.x<=0||size.y<=0||size.z<=0)
+            throw std::invalid_argument("Invalid rigid prop or limit exceeded");
+        int key=next++;
+        props.push_back({key,box(centre,size,j::Quat::sIdentity(),3,{},kg,driven),kg,driven});
+        return key;
+    }
+    bool pose(int key,PropPose& out)const override{
+        for(auto& p:props)if(p.key==key){
+            out={frame(p.body),vec(bodies.GetLinearVelocity(p.body))};return true;
+        }
+        return false;
+    }
+    void drive(int key,V at,float dt)override{
+        if(!(dt>0))return;
+        for(auto& p:props)if(p.key==key&&p.driven)
+            bodies.MoveKinematic(p.body,vec(at),j::Quat::sIdentity(),dt);
+    }
+    void kick(int key,V point,V dv)override{
+        if(length(dv)>19)dv=norm(dv)*19;
+        for(auto& p:props)if(p.key==key&&!p.driven)
+            bodies.AddImpulse(p.body,vec(dv*p.kg),vec(point));
+    }
+    void retire(int key)override{
+        std::erase_if(props,[&](const Prop& p){
+            if(p.key!=key)return false;
+            remove(p.body);return true;
+        });
+    }
+    int fall(Frame base,V velocity,bool bot,Strike hit)override{
         if(actors.size()>=4){release(actors.front());actors.erase(actors.begin());}
         auto &a=actors.emplace_back();a.id=next++;a.bot=bot;a.life=2.4f;
         auto q=j::Quat::sRotation(j::Vec3::sAxisY(),atan2f(base.z.x,base.z.z));
@@ -117,6 +161,15 @@ struct Scene final:World {
             add(i+5,i+4,{side*(bot?.253f:.158f),knee.y*.5f,0},{.144f,knee.y-.031f,.181f},knee,1.01f);
         }
         bodies.SetAngularVelocity(a.limb[1].id,vec(cross(Y,velocity)*.71f));
+        if(length(hit.delta)>.001f){
+            float best=1e9f;int index=0;
+            for(int i=0;i<10;++i){
+                float d=length(base.pt(a.limb[i].pivot)-hit.point);
+                if(d<best){index=i;best=d;}
+            }
+            auto part=a.limb[index].id;
+            bodies.AddImpulse(part,vec(hit.delta*(bot?8.f:5.f)),vec(hit.point));
+        }
         return a.id;
     }
     Frame frame(j::BodyID id)const{
@@ -144,7 +197,7 @@ struct Scene final:World {
             debris.push_back({id,size,kind,random.range(1.42f,3.05f)});
         }
     }
-    int count()const override{return int(actors.size()*10+debris.size());}
+    int count()const override{return int(actors.size()*10+debris.size()+props.size());}
     void pieces(vector<Debris>& out)const override{
         for(auto &d:debris)out.push_back({frame(d.id),d.size*sat(d.life*4),d.kind});
     }
@@ -153,6 +206,15 @@ struct Scene final:World {
         constexpr float fixed=1.f/90;
         clock+=min(dt,.1f);
         while(clock+1.e-7f>=fixed){
+            // Brief active recovery. Torso tries to stay upright until the
+            // muscles lose strength. Apply a bounded angular velocity change.
+            for(auto& a:actors)if(a.life>2.07f){
+                auto chest=a.limb[1].id;
+                V omega=vec(bodies.GetAngularVelocity(chest));
+                V righting=cross(frame(chest).y,Y);
+                float damping=sat((a.life-2.07f)*3.f);
+                bodies.SetAngularVelocity(chest,vec(omega+(righting*52.f-omega*6.f)*(fixed*damping)));
+            }
             auto error=physics.Update(fixed,1,&temp,&jobs);
             if(error!=j::EPhysicsUpdateError::None)throw std::runtime_error("Jolt contact budget exceeded");
             clock-=fixed;

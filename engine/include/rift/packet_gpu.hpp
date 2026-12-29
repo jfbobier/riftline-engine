@@ -43,10 +43,10 @@ struct Visibility {
     struct Lens { Bounds a{},b{};float f[4]{}; };
     struct Params {Lens camera[2];UINT count,eyes,w,h,test,tw,th,lod;};
     static_assert(sizeof(Params)==192);
-    ComPtr<gpu::ComputeShader> reduce,classify,prefix,expand;
+    ComPtr<gpu::ComputeShader> coarsen,reduce,classify,prefix,expand;
     ComPtr<gpu::Buffer> cb;
-    ComPtr<gpu::ShaderResourceView> tiles;
-    ComPtr<gpu::UnorderedAccessView> dest;
+    ComPtr<gpu::ShaderResourceView> tiles,coarse;
+    ComPtr<gpu::UnorderedAccessView> dest,level2;
     static constexpr UINT maxSpans=1024;
     ComPtr<gpu::ComputeShader> skin;
     ComPtr<gpu::Buffer> spans,skinCommands;
@@ -72,7 +72,7 @@ struct Visibility {
         D3D11_UNORDERED_ACCESS_VIEW_DESC u{};u.Format=DXGI_FORMAT_R32_TYPELESS;
         u.ViewDimension=D3D11_UAV_DIMENSION_BUFFER;u.Buffer.Flags=D3D11_BUFFER_UAV_FLAG_RAW;u.Buffer.NumElements=maxSpans*5;
         HR(d->CreateUnorderedAccessView(skinCommands.Get(),&u,&spanDest));
-        make("Reduce",&reduce);make("Classify",&classify);make("Prefix",&prefix);make("Expand",&expand);
+        make("Reduce32",&coarsen);make("Reduce",&reduce);make("Classify",&classify);make("Prefix",&prefix);make("Expand",&expand);
         D3D11_BUFFER_DESC b{};b.ByteWidth=sizeof(Params);b.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
         HR(d->CreateBuffer(&b,nullptr,&cb));
     }
@@ -87,6 +87,10 @@ struct Visibility {
         D3D11_UNORDERED_ACCESS_VIEW_DESC u{};u.Format=t.Format;u.ViewDimension=D3D11_UAV_DIMENSION_TEXTURE2DARRAY;
         u.Texture2DArray.ArraySize=eyes;
         HR(d->CreateUnorderedAccessView(tex.Get(),&u,dest.ReleaseAndGetAddressOf()));
+        t.Width=(t.Width+3)/4;t.Height=(t.Height+3)/4;
+        HR(d->CreateTexture2D(&t,nullptr,tex.ReleaseAndGetAddressOf()));
+        HR(d->CreateShaderResourceView(tex.Get(),&s,coarse.ReleaseAndGetAddressOf()));
+        HR(d->CreateUnorderedAccessView(tex.Get(),&u,level2.ReleaseAndGetAddressOf()));
     }
     gpu::Buffer* actors(gpu::DeviceContext* c,const vector<SkinDraw>& list){
         if(list.empty()||list.size()>maxSpans)return nullptr;
@@ -97,9 +101,10 @@ struct Visibility {
         c->CSSetConstantBuffers(0,1,cb.GetAddressOf());
         c->CSSetShaderResources(2,1,tiles.GetAddressOf());c->CSSetShaderResources(4,1,spanView.GetAddressOf());
         c->CSSetUnorderedAccessViews(1,1,spanDest.GetAddressOf(),nullptr);
+        c->CSSetShaderResources(5,1,coarse.GetAddressOf());
         c->CSSetShader(skin.Get(),nullptr,0);c->Dispatch((current.count+63)/64,1,1);
         gpu::UnorderedAccessView* ua=nullptr;gpu::ShaderResourceView* none[3]{};
-        c->CSSetUnorderedAccessViews(1,1,&ua,nullptr);c->CSSetShaderResources(2,3,none);c->CSSetShader(nullptr,nullptr,0);
+        c->CSSetUnorderedAccessViews(1,1,&ua,nullptr);c->CSSetShaderResources(2,3,none);c->CSSetShaderResources(5,1,none);c->CSSetShader(nullptr,nullptr,0);
         return skinCommands.Get();
     }
     void dispatch(gpu::DeviceContext*c,PacketData& data,const Camera& eye,const Camera* other,
@@ -120,6 +125,11 @@ struct Visibility {
             c->CSSetUnorderedAccessViews(2,1,dest.GetAddressOf(),nullptr);
             c->CSSetShader(reduce.Get(),nullptr,0);c->Dispatch(p.tw,p.th,p.eyes);
             c->CSSetUnorderedAccessViews(2,1,none,nullptr);
+            c->CSSetShaderResources(2,1,tiles.GetAddressOf());
+            c->CSSetUnorderedAccessViews(2,1,level2.GetAddressOf(),nullptr);
+            c->CSSetShader(coarsen.Get(),nullptr,0);c->Dispatch((p.tw+31)/32,(p.th+31)/32,p.eyes);
+            c->CSSetUnorderedAccessViews(2,1,none,nullptr);
+            c->CSSetShaderResources(5,1,coarse.GetAddressOf());
         }
         gpu::ShaderResourceView* in[]={data.cells.Get(),data.items.Get(),z?tiles.Get():nullptr,nullptr};
         c->CSSetShaderResources(0,4,in);
@@ -129,7 +139,7 @@ struct Visibility {
         c->CSSetShader(prefix.Get(),nullptr,0);c->Dispatch(1,1,1);
         c->CSSetShader(expand.Get(),nullptr,0);c->Dispatch(p.count,1,1);
         c->CSSetUnorderedAccessViews(0,3,none,nullptr);
-        gpu::ShaderResourceView* empty[4]{};c->CSSetShaderResources(0,4,empty);
+        gpu::ShaderResourceView* empty[4]{};c->CSSetShaderResources(0,4,empty);c->CSSetShaderResources(5,1,empty);
         c->CSSetShader(nullptr,nullptr,0);
     }
 };
