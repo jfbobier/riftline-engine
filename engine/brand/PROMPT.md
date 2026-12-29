@@ -1,0 +1,9 @@
+# Riftline artwork
+
+The OpenAI built-in ImageGen tool generated [the original key art](riftline-art.png). The logo and lettering are separate vector paths. The cover uses the same image with [the foreground](riftline-cover.svg) placed over it.
+
+## Generation prompt
+
+```text
+Use case: ads-marketing. A single premium cinematic background for the official header of Riftline, a VR-first open source graphics and game engine. Create ultrawide 3:1 panoramic key art, full bleed, no text. Composition is extremely deliberate. Entire left 47% is almost solid midnight ink, subtle depth of blue-black haze and a few faint contour threads only, as quiet space for typography to be added separately. On the RIGHT half of the frame a monumental otherworldly rift cuts through a photorealistic jagged black volcanic island at blue hour: two sheer rock walls split by a narrow luminous cyan-turquoise vertical seam of light at x=74%, fractured ragged peak right at top, luminous seam reflected in mirror-black rippling water beneath. Camera at water height looking across. Mesmerizing contrast of real and simulated: toward the FAR RIGHT only, the real mountain smoothly becomes a high-precision cyan wireframe of its actual shape, made of luminous, delicate triangular mesh edges and sharply resolved vertices wrapping every contour of the rocky cliff face. Thin slivers of silvery fog flow through the fractured ravine. Cold teal, luminous icy mint, graphite, faint indigo. Decisive silhouette, realistic cinematic lighting, inspired by the materiality and precision of an offline 3D render. Dramatic and very restrained, singular, expensive and clean. No sun, no buildings, no people, no title, no letters, no typography, no UI, no diagram overlays, no technology symbols, no stock art, no watermark, no border. The left half must remain extremely dark, calm and empty.
+```

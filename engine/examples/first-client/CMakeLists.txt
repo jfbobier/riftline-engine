@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+cmake_minimum_required(VERSION 3.22)
+project(RiftlineFirstClient LANGUAGES CXX)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+if(NOT TARGET Riftline::SDK)
+  get_filename_component(default_root "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
+  set(RIFTLINE_ROOT "${default_root}" CACHE PATH "Checkout containing engine/CMakeLists.txt")
+  add_subdirectory("${RIFTLINE_ROOT}/engine" rift EXCLUDE_FROM_ALL)
+endif()
+add_executable(rift-first-client main.cpp)
+target_link_libraries(rift-first-client PRIVATE Riftline::SDK)

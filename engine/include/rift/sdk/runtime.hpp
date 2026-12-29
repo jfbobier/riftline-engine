@@ -11,7 +11,7 @@
 #include <utility>
 
 namespace rift::sdk {
-inline constexpr std::string_view version="1.3.0";
+inline constexpr std::string_view version="1.4.0";
 inline constexpr int schemaVersion=1;
 
 // Value components keep existing arrays dense and copyable for job inputs.

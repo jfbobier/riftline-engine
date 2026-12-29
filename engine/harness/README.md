@@ -37,3 +37,11 @@ Use `-Profile -Frames 136` for GPU timestamps with a fixed simulation step. Use 
 Run `build.cmd xr-harness` from the package root using x64 MSVC, the Windows SDK and the Visual Studio C++ CMake tools with Ninja. CMake extracts [the runtime source](simulator-src.zip) in the build directory and produces the simulator and probe in `engine/harness/bin`. The loader and validation layer are the Khronos SDK binaries. [probe.cpp](probe.cpp) is a minimal native client for another engine project. The test runner expects the Riftline test command line, log and BMP conventions. For a different OpenXR application, adapt these checks to that client's output or use the simulator manifest directly in the client's process environment.
 
 The runtime is the Windows source subset of OpenXR Simulator 1.7.1 revision `692a66de570189b29c684f48c6ef306a07d5764f` used from the flat2vrharness checkout. We added D3D11 and D3D12 preview cleanup and two test-only input sequences in `src/runtime.cpp`. The default tracking scenario accepts file commands. The stairs scenario holds the left stick forward and applies a single right snap turn through the client's turn latch. The abilities scenario drives grip, stick click and vertical stick actions at prescribed frames. All three share one DLL. [Simulator license](Simulator-LICENSE) · [Khronos license](validation/LICENSE) · [Software notices](../../THIRD-PARTY.md).
+
+## Live audio
+
+For a client that supports `--test-audio`, add `-Audio` to enable its real sound device during the simulation. This can play sound through the default Windows output. The default test stays silent. Black Tide checks that the worker mixed non-silent audio blocks. For the populated market, run
+
+```powershell
+.\engine\harness\Test-OpenXR.ps1 -Executable .\Riftline.exe -DX12 -Low -Stop 27 -Frames 96 -Audio
+```

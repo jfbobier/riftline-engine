@@ -18,7 +18,8 @@ target_compile_definitions(rift-simulator PRIVATE SIMXR_VERSION_MAJOR=1 SIMXR_VE
 target_include_directories(rift-simulator PRIVATE "${sim}/include" "${sim}/include/vulkan" "${sim}/src")
 target_link_libraries(rift-simulator PRIVATE d3d11 d3d12 dxgi d3dcompiler dwmapi msimg32 uxtheme user32 gdi32
   opengl32 shell32 advapi32 ole32)
-add_executable(xr-probe EXCLUDE_FROM_ALL probe.cpp)
+add_executable(xr-probe EXCLUDE_FROM_ALL probe.cpp ../brand/riftline.rc)
+target_include_directories(xr-probe PRIVATE ../brand)
 target_link_libraries(xr-probe PRIVATE Riftline::Engine)
 set_target_properties(xr-probe rift-simulator PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin")
 add_custom_target(xr-harness

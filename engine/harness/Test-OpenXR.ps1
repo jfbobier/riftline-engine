@@ -18,6 +18,7 @@ param(
     [switch] $TemporalInputs,
     [switch] $DualPass,
     [switch] $Profile,
+    [switch] $Audio,
     [switch] $Adaptive,
     [switch] $NoCulling,
     [switch] $NoVRS,
@@ -62,7 +63,9 @@ if ($Contract) {
     if ($contractFile.Contains('"')) {throw 'Invalid contract path'}
     $start.Arguments += ' "--contract='+$contractFile+'"'
 }
+if ($probe -and $Audio) {throw "The audio test requires a game client"}
 if ($probe -and ($Frames -ne 32 -or $Profile -or $Adaptive -or $TemporalInputs -or $DLSSQuality)) {throw "Profiling requires a game client"}
+if ($Audio) {$start.Arguments += " --test-audio"}
 if ($Profile) {$start.Arguments += " --profile"}
 if ($Adaptive) {$start.Arguments += " --adaptive"}
 if ($NoCulling) {$start.Arguments += " --no-culling"}
@@ -224,6 +227,7 @@ if ($probe -or ($lines -match 'Radiance flags')) {
     stereoFrames=$Frames
     adaptive=[bool]$Adaptive
     profile=[bool]$Profile
+    audio=[bool]$Audio
     captures=@('left03.bmp','right03.bmp','left23.bmp','right23.bmp')
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $run 'result.json') -Encoding ascii
 Write-Output "Passed. See $run"

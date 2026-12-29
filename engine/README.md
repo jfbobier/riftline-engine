@@ -1,5 +1,9 @@
 # Riftline Engine
 
+**The open source VR-first agentic game engine SDK**
+
+[Agent quickstart](Agent/Start.md) · [First client](examples/first-client/README.md) · [SDK](SDK.md) · [Brand assets](brand/README.md)
+
 A native Windows x64 C++20 library for OpenXR and desktop games. The library compiles in isolation. The Black Tide campaign, renderer styles, actors, sound bank, input mapping to actions and mission rules live in the game. There is no editor process.
 
 ## Offline scenery

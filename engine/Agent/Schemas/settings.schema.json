@@ -28,5 +28,7 @@
 "r.sky":{"type":"boolean","description":"Atmospheric scattering","default":true},
 "xr.stereoInstancing":{"type":"boolean","description":"Render both eye layers in a draw","default":true},
 "xr.latePose":{"type":"boolean","description":"Refresh head and aim transforms before rendering","default":true},
+"audio.echo":{"type":"boolean","description":"Scene reflections and room decay","default":true},
+"audio.marketVoices":{"type":"boolean","description":"Local ambient conversations and warnings","default":true},
 "audio.music":{"type":"boolean","description":"Play adaptive score","default":true},
 "audio.voices":{"type":"boolean","description":"Play spoken reactions","default":true}}}

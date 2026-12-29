@@ -6,12 +6,63 @@ using namespace rift::sdk;
 unsigned edgeCount();
 int main(){
     int checks=0;
-    auto check=[&](bool condition){if(!condition)throw std::runtime_error("SDK check "+std::to_string(checks+1));++checks;};
+    auto check=[&](bool condition){if(!condition){std::cerr<<"Failed SDK check "<<checks+1<<std::endl;throw std::runtime_error("SDK check "+std::to_string(checks+1));}++checks;};
     auto reject=[&](auto fn,std::string_view reason){
         try{fn();}catch(const std::exception& e){check(std::string_view(e.what()).find(reason)!=reason.npos);return;}
         throw std::runtime_error("Expected "+std::string(reason));
     };
     check(edgeCount()==1);
+    {
+        namespace ac=acoustics;
+        Frame head{};
+        ac::Emitter source{X*5,-X*16};
+        auto near=ac::path(head,{},source);
+        check(near.local.x>.99f&&near.pitch>1.04f);
+        source.velocity=X*16;source.obstruction=1;
+        auto far=ac::path(head.rotateY(pi),{},source);
+        check(far.pitch<.96f&&far.local.x<-.99f&&far.cutoff<1200&&far.gain<near.gain*.4f);
+        auto sky=ac::probe({},[](V,V,float d){return d;});
+        auto box=ac::probe({},[](V,V,float){return 3.f;});
+        auto roof=ac::probe({},[](V,V axis,float d){return axis.y>0?3.f:d;});
+        check(box.decay>sky.decay*2&&box.wet>sky.wet*2&&roof.wet==sky.wet);
+        auto airless=ac::probe({},[](V,V,float){return 1.f;},ac::Medium::Vacuum);
+        check(airless.wet==0);
+        std::vector<ac::Impulse> bank(48);
+        bank[16].l[9]=1;bank[17].l[11]=1;
+        ac::Impulse filter;
+        ac::response(bank,{sinf(pi/16),0,-cosf(pi/16)},filter);
+        check(filter.l[10]>.98f);
+        auto mixer=std::make_unique<ac::Mixer>();
+        ac::Scene scene;scene.room=box;
+        std::array<int16_t,16> click{24000};
+        scene.play({click,{X},1});
+        mixer->update(scene);
+        std::vector<int16_t> out((ac::rate+12)*2);
+        mixer->render(out);
+        auto energy=[&](int from,int to){
+            double power=0;
+            for(int i=from*2;i<to*2;i++)power+=double(out[i])*out[i];
+            return power;
+        };
+        int delay=int(6.f*ac::rate/ac::speed);
+        check(out[0]==0&&out[1]>10000&&energy(32,delay)==0);
+        check(energy(delay,delay+16)>100000&&energy(4000,9000)>1000);
+        check(energy(4000,9000)>energy(21000,26000)*20);
+        scene.epoch++;scene.room=airless;mixer->update(scene);mixer->render(out);
+        check(energy(32,ac::rate)==0);
+        scene={};scene.room=airless;
+        scene.follow(7,{X});scene.play({click,{},0,1,7,1,true});
+        mixer->update(scene);mixer->render(out);check(out[1]>10000);
+        scene.size=0;scene.paused=true;mixer->update(scene);mixer->render(out);
+        check(energy(0,ac::rate)==0);
+        scene.paused=false;scene.anchors[0].at.position=-X;
+        mixer->update(scene);mixer->render(out);
+        check(out[1024]>10000&&out[1025]==0);
+        scene.count=0;mixer->update(scene);mixer->render(out);
+        check(energy(3000,ac::rate)==0);
+        Settings audio;audio.set("audio.echo","false","cli");check(!audio.requested.echo);
+    }
+
     {
         using namespace ambient;
         Lane path{{0,0,0},{8,0,0},{0,2,0},4,10,0};

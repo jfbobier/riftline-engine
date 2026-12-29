@@ -1,5 +1,7 @@
 # Checks by task
 
+[Agent task map](../AGENTS.md) · [First client](../../examples/first-client/README.md) · [Stereo checks](OpenXR.md) · [SDK changes](ChangeSDK.md)
+
 Run from the engine root to rebuild and inspect the public API.
 
 ```powershell
@@ -27,6 +29,6 @@ Run the following from a compiled Black Tide checkout.
 
 The combat test runs actual game code without rendering. Expect one recovery edge and one shot in two substeps at the default rate. Stereo checks run separately through the included OpenXR simulator. A mission argument here is the one-based campaign stop, equivalent to --stop. Set --width and --height per eye. The wrapper defaults to 800 by 880 per eye. Use 32 to 600 frames.
 
-Each game command saves artifacts under agent-output in a separate directory. Inspect report.json for queries, levels.json for topology, result.json for stereo and Capabilities.json for the effective runtime settings. A nonzero exit code means the operation failed. A passing fallback run cannot establish native DLSS performance. Check stereo.dlssQuality before reporting inference.
+The wrapper creates a separate agent-output directory for client runs. Inspect report.json for queries, levels.json for topology, result.json for stereo and Capabilities.json for the effective runtime settings. A nonzero exit code means the operation failed. A passing fallback run cannot establish native DLSS performance. Check stereo.dlssQuality before reporting inference.
 
 Tuning measures fixed-resolution D3D12 with and without peripheral shading. The generated recommendation.ini enables VRS only when the median improves by over 3% and the p95 cost rises by at most 3%. Inspect the captures for quality and repeat on the target GPU. A tuning run leaves user settings untouched.

@@ -41,6 +41,8 @@ std::span<const Setting> variables(){
         {"r.sky",&Options::sky,false,"Atmospheric scattering",0,1,"","","--no-atmosphere"},
         {"xr.stereoInstancing",&Options::stereo,false,"Render both eye layers in a draw",0,1,"","","--dual-pass","array indexing"},
         {"xr.latePose",&Options::latePose,true,"Refresh head and aim transforms before rendering",0,1,"","","--no-late","OpenXR"},
+        {"audio.echo",&Options::echo,true,"Scene reflections and room decay",0,1,"","","--no-echo"},
+        {"audio.marketVoices",&Options::marketVoices,true,"Local ambient conversations and warnings",0,1,"","","--no-market-voices"},
         {"audio.music",&Options::music,false,"Play adaptive score",0,1,"","","--no-music"},
         {"audio.voices",&Options::voices,true,"Play spoken reactions",0,1,"","","--no-barks"}
     };
@@ -280,7 +282,7 @@ std::span<const Module> modules(){
         {"jobs","sdk/jobs.hpp","process","main","rift::Jobs, Group, fork and run. Join before consumption or scope exit.","tests/sdk_checks.cpp"},
         {"rendering","sdk/settings.hpp","device","render owner","Options and Capabilities. Render settings describe a shared stereo pair.","tests/sdk_checks.cpp"},
         {"xr","sdk/input.hpp","session","main","Profile, Hand, Control and ControllerFrame. Late poses affect presentation only.","harness/probe.cpp"},
-        {"audio","sdk/settings.hpp","game","main","Options::music and voices. Game owns score and speech policy.","examples/sdk_usage.cpp"},
+        {"audio","sdk/acoustics.hpp","device","audio worker","acoustics::Scene, Mixer, path and probe. Publish mono clips with listener and source snapshots. Hold PCM and filter banks until shutdown.","tests/sdk_checks.cpp"},
         {"diagnostics","sdk/sdk.hpp","frame","main","Trace, Observe, Span and Settings::capabilities. CPU durations are inclusive milliseconds.","tests/sdk_checks.cpp"}
     };return all;
 }

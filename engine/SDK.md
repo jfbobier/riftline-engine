@@ -1,6 +1,6 @@
-# Riftline SDK 1.3
+# Riftline SDK 1.4
 
-Riftline exposes a source SDK for x64 MSVC and C++20. Start with [the agent guide](Agent/AGENTS.md), [the public API manifest](Agent/API.json) and [the compiled example](examples/sdk_usage.cpp). No editor or network connection is needed for a build.
+Riftline exposes a source SDK for x64 MSVC and C++20. Start with the [agent quickstart](Agent/Start.md), [runnable client](examples/first-client/README.md), [task map](Agent/AGENTS.md), [the public API manifest](Agent/API.json) and [the compiled example](examples/sdk_usage.cpp). No editor or network connection is needed for a build.
 
 ## Build and inspect
 
@@ -13,8 +13,9 @@ From a Windows checkout with Visual Studio Build Tools, CMake and Ninja installe
 .\rift.cmd sdk list-cvars r.targetHz --json
 .\rift.cmd sdk capabilities --json
 .\rift.cmd sdk schema --json
-.\rift.cmd sdk generate
 ```
+
+For public API changes, [rebuild and generate](Agent/Recipes/ChangeSDK.md) the checked-in manifest with `rift.cmd sdk generate`.
 
 The engine check runs platform tests and SDK tests, builds the public example and writes the console client at the repository root. A game checkout uses the compiled game for queries so its action map and settings are visible. Run the game build first after editing the engine. The PowerShell wrapper accepts working directories containing spaces. The native console entry point is `rift-sdk.exe`. A game can implement the same commands with `sdk::describe`. Use `--output=path.json` for direct calls to the Windows GUI executable.
 
@@ -67,3 +68,15 @@ Behaviour::update selects disabled, visible engagement, investigation, patrol or
 - Use `phase` and `window` for coordinated shifts or work loops. They take world time in seconds and do not advance a random stream. `conditions` gives gust velocity and rain intensity. Write the horizontal wind and intensity to `Lighting` before dispatching weather.
 - For a civilian or worker, call `perceives` with a unit gaze direction and a visibility callback. Call `Witness::notice` for a perceived danger or sound. It returns true once per interruption. Repeated evidence extends cover time. Pass the scaled simulation delta, escape distance and speeds to `step`. Use `travel` along a game-authored route and `fear` for pose blending. The game decides which signals count, how to navigate and when to emit audio.
 - Keep witness updates on the simulation thread. Render workers sample the same immutable state. Reset witnesses on level replacement. Check `tests/sdk_checks.cpp` for pause, repeated alerts, return, obstruction and analytic motion cases.
+
+## Spatial audio
+
+Run `rift sdk describe audio --json`. The [acoustics module](include/rift/sdk/acoustics.hpp) works without a device. [Stream](include/rift/acoustic_stream.hpp) is its XAudio2 adapter. Use the [SDK checks](tests/sdk_checks.cpp) as a small runnable example.
+
+1. Decode immutable mono, signed 16-bit PCM at 44.1 kHz. Construct one heap-owned `acoustics::Mixer` or `rift::audio::Stream` per listener. An empty filter span selects equal-power stereo. A headphone bank has 48 stereo responses of 192 taps each, in three elevation rings at −0.64, 0 and +0.64 radians. Each ring starts at front and turns right in 16 steps.
+2. On the simulation thread create a fresh `acoustics::Scene` per frame. Set its head to the world-space OpenXR centre pose in metres, with −Z forward. Supply listener and source velocities in metres per second. Use a new epoch on teleport or level reset. Pause freezes voices and delay lines.
+3. Call `probe` with a nearest-hit callback returning distance in metres. Cache the room across frames. Six rays estimate first reflections and late decay. Set `Medium::Metal` for a resonant enclosure or `Medium::Vacuum` for dry output. Use a separate visibility query for each source's obstruction from 0 to 1. Geometry stays on the simulation thread.
+4. Submit each transient once with `play`. For moving sounds pass a nonzero key and call `follow` each snapshot. A matching loop retains its playhead, another clip with that key replaces it, and removing the anchor fades it out. A snapshot supports 16 anchors and 32 start events. The 16-voice mixer steals lower priority voices first.
+5. For live audio call `Stream::submit` after simulation. The worker queues up to three 10 ms stereo blocks. For offline audio call `Mixer::update` then `render` with interleaved stereo output. Keep clips and impulse data alive through stream destruction. Use one writer per mixer. Only the stream's submit method crosses threads.
+
+The model uses head-relative filtering, a bounded radial Doppler shift, distance and obstruction filtering, six first reflections and a four-line feedback delay network. Reflections approximate the listener's surroundings. Individual reflected paths through multiple rooms and personalized ear measurements are outside this model.

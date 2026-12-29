@@ -6,6 +6,7 @@
 #include "tactics.hpp"
 #include "dynamics.hpp"
 #include "ambient.hpp"
+#include "acoustics.hpp"
 
 namespace rift::sdk {
 struct Module {

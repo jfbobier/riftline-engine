@@ -1,13 +1,16 @@
 # Working on Riftline
 
-Use the repository root for commands. Start with `rift sdk describe <module> --json`. The [manifest](API.json) includes the SDK revision, public headers, thread ownership, examples, actions and graph. The [SDK guide](../SDK.md) covers linking and lifetime rules.
+Start at the [agent quickstart](Start.md) or go directly to a row below. Commands run from the checkout root. Inspect one module with `rift.cmd sdk describe <module> --json`. [API.json](API.json) lists the header, thread, example, actions, settings and revision. The [SDK guide](../SDK.md) defines lifetime rules.
 
-| Change | Source | Verify |
+| Goal | Open first | Check |
 | --- | --- | --- |
-| Controller control or interaction profile | include/rift/sdk/input.hpp and include/rift/vr.hpp | engine-check, test openxr |
-| Simulation order or time scale | include/rift/sdk/runtime.hpp | engine-check, sdk schedule, campaign |
-| Settings or availability | include/rift/sdk/settings.hpp and src/sdk.cpp | engine-check, sdk generate, Verify-SDK.ps1 |
-| Physics, navigation or animation | include/rift/sdk/physics.hpp and src | engine-check and the game replay |
-| Rendering | include/rift and the game's rendering adapter | test lighting, capture, profile |
+| Bootstrap a new C++20 client | [First client](../examples/first-client/README.md) | `build.cmd engine-check` |
+| Bind input or change timing | [Input and simulation](Recipes/FrameLoop.md) | Press, hold, pause and release |
+| Add physics, navigation, AI or animation | [World systems](Recipes/World.md) | SDK tests, serial comparison, game replay |
+| Add voices, motion or reflections | [World audio](Recipes/World.md#moving-sound-sources) | Mixer tests and optional live XR capture |
+| Change graphics, views or controllers | [Stereo testing](Recipes/OpenXR.md) | Compare both eyes and inspect runtime settings |
+| Add a setting or module, update the game snapshot | [Changing the SDK](Recipes/ChangeSDK.md) | Regenerate and verify the export and lock |
+| Diagnose a failure | [Troubleshooting](Troubleshooting.md) | Repeat the smallest failing command |
+| Select a broader verification pass | [Test matrix](Recipes/checks.md) | Report commands, artifacts and hardware limits |
 
-Keep game actions, rules, weapons and environments in the game. Keep third-party headers outside the public interface. Follow [the checks](Recipes/checks.md). Generated files should agree with a clean export. Source changes to the engine must be mirrored in the bundled engine before updating its lock.
+Keep bindings, missions, weapon rules and assets in the client. Keep third-party headers outside the public interface. Mirror engine changes into a bundled checkout before updating its lock.

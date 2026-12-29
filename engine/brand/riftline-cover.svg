@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2172" height="724" viewBox="0 0 2172 724" role="img" aria-label="Riftline">
+  <title>Riftline</title>
+  <g transform="translate(391 150) scale(2.04)">
+  <path fill="#56F5DA" d="M31 8H105L124 32L110 69L84 82L108 120H73L42 67L86 50L92 35H16Z"/>
+  <path fill="#1FB4DD" d="M19 46H48L23 120H2Z"/>
+  <path fill="#009BC3" d="M42 67L84 82L108 120H73Z"/>
+  <path fill="#CDFEF1" d="M16 35L31 8H105L92 35Z"/>
+  </g>
+  <g transform="translate(98 464) scale(1.337539)">
+  <g fill="#F4FAFF" transform="translate(0 0)">
+    <path transform="translate(0 0)" d="M0 0H67L88 19V42L70 57L92 80H65L36 49V41H62L68 36V23L62 18H20V80H0Z"/>
+    <path transform="translate(105 0)" d="M0 0H20V80H0Z"/>
+    <path transform="translate(140 0)" d="M0 0H78L70 18H20V34H65V51H20V80H0Z"/>
+    <path transform="translate(231 0)" d="M0 0H83V18H52V80H31V18H0Z"/>
+    <path transform="translate(329 0)" d="M0 0H20V62H74V80H0Z"/>
+    <path transform="translate(418 0)" d="M0 0H20V80H0Z"/>
+    <path transform="translate(453 0)" d="M0 0H19L68 50V0H88V80H69L20 30V80H0Z"/>
+    <path transform="translate(556 0)" d="M0 0H78V18H20V31H67V48H20V62H78V80H0Z"/>
+  </g>
+  </g>
+</svg>
